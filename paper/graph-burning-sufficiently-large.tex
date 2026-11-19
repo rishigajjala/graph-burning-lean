@@ -1,0 +1,2839 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,amsmath,amssymb,amsthm,mathtools}
+\usepackage[margin=1.08in,headheight=14pt]{geometry}
+\usepackage{tikz}
+\usepackage{xcolor}
+\definecolor{inkblue}{RGB}{37,74,99}
+\usepackage[colorlinks=true,linkcolor=inkblue,citecolor=inkblue,urlcolor=inkblue,
+ pdftitle={The burning number of sufficiently large connected graphs},pdfauthor={},
+ pdfsubject={Graph burning and Lean 4 formalization}]{hyperref}
+\usepackage{bookmark}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\DeclareMathOperator{\diam}{diam}
+\DeclareMathOperator{\dist}{dist}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Prob}{\mathbb P}
+\setcounter{secnumdepth}{2}
+\emergencystretch=1.6em
+\allowdisplaybreaks[2]
+\raggedbottom
+
+\numberwithin{equation}{section}
+
+\title{The burning number of sufficiently large connected graphs}
+\author{}
+\date{19 November 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The burning number of a graph is the least number of rounds needed to
+reach all its vertices when one new fire may be started per round and
+each existing fire spreads one edge. We show that every connected graph
+of sufficiently large order \(n\) has burning number at most
+\(\lceil\sqrt n\rceil\), the burning number of the path on \(n\) vertices.
+The proof distinguishes trees according to how many edge-disjoint
+tripods with long arms they contain. With few such tripods, the problem
+reduces to covering paths and their attached branches. With many, a
+random covering theorem of Wu and Lu reduces the problem to assigning
+distinct integer radii to subtrees close to stars with equal arms.
+We formalize the bound in Lean~4. The threshold is existential.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+In the first round of a burning process on a graph \(G\), one vertex is
+set on fire. In each subsequent round the fire spreads from every burning
+vertex to its neighbors, and one further vertex may be set on fire.
+The \emph{burning number} \(b(G)\) is the least number of rounds needed
+to burn all the vertices. Throughout, graphs are finite and simple.
+
+On a path, a fire with \(r\) rounds left to spread reaches at most
+\(2r+1\) vertices. Thus \(k\) fires can reach at most
+\[
+                      1+3+\cdots+(2k-1)=k^2
+\]
+vertices. Equality is attained on \(P_{k^2}\) by partitioning the path
+into intervals of these orders and starting a fire at the midpoint of
+each interval, in decreasing order of length. Projecting to a subpath
+gives \(b(P_n)=\lceil\sqrt n\rceil\) for every \(n\).
+Figure~\ref{fig:path} illustrates the case \(k=4\).
+
+Bonato, Janssen and Roshanbin conjectured that
+\(b(G)\le\lceil\sqrt n\rceil\) for every connected graph of order \(n\)
+\cite{BJR}. Norin and Turcotte proved the asymptotic bound
+\(b(G)\le(1+o(1))\sqrt n\) \cite{NT}. We obtain the path bound at
+every sufficiently large order.
+
+\begin{theorem}\label{thm:main}
+There is an integer \(N_0\) such that every connected graph \(G\) on \(n\ge N_0\) vertices satisfies \(b(G)\le\lceil\sqrt n\rceil\).
+\end{theorem}
+
+\paragraph{Lean formalization.}
+The companion Lean development proves Theorem~\ref{thm:main} for the
+burning process in which each round ignites a vertex that was previously
+unburned. The declaration \path{sufficiently_large_burningNumber} appears
+in the \path{GraphBurningProbe} namespace in \path{lean/GraphBurning.lean}.
+The development builds with Lean and mathlib v4.32.0. The axiom audit of the theorem reports
+\path{propext}, \path{Classical.choice}, and \path{Quot.sound}.
+Build and audit instructions are in \path{lean/LEAN.md}.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=.4cm,y=.5cm]
+\draw[black!65] (0,0)--(15,0);
+\foreach \x in {0,...,15} \fill[white,draw=black] (\x,0) circle (2.0pt);
+\foreach \x in {3,9,13,15} \fill[black] (\x,0) circle (2.6pt);
+\foreach \a/\b/\cen/\rad in {0/6/3/3,7/11/9/2,12/14/13/1,15/15/15/0}
+{\draw (\a-.28,-.28)--(\a-.28,-.58)--(\b+.28,-.58)--(\b+.28,-.28);
+\node[below,font=\small] at (\cen,-.59) {\(\rad\)};}
+\end{tikzpicture}
+\caption{Four fires cover a path on sixteen vertices. The filled vertices are the ignition sites. Each bracket shows the vertices assigned to one fire and gives its radius in the last round.}
+\label{fig:path}
+\end{figure}
+
+\subsection{Ball covers and the reduction to trees}
+
+Write \(B_G(x,r)=\{v\in V(G):d_G(x,v)\le r\}\).
+A graph burns in at most \(M\) rounds if and only if its vertices
+can be covered by balls with distinct radii from \(\{0,\ldots,M-1\}\).
+Indeed, a fire started in round \(M-r\) reaches \(B_G(x,r)\) by
+round \(M\). Conversely, given a ball cover, use its centers in that
+order. If a scheduled center was already burning before its round, the fire that
+reached it also reaches its entire prescribed ball by round \(M\).
+In that round, ignite any vertex that was still unburned, or stop if all
+vertices have burned. Since distances in a
+connected graph are no greater than in a spanning tree, it suffices
+to prove the theorem for trees.
+
+For a tree \(T\) of order \(n\), put \(M=\lceil\sqrt n\rceil\).
+A \emph{chain} is a maximal path whose internal vertices have
+degree two. A \emph{tripod} of arm length \(h\) consists of three
+paths of length \(h\) which share one endpoint and are pairwise disjoint
+outside that endpoint. Write \(\nu_h(T)\) for the maximum number of pairwise
+edge-disjoint such tripods in \(T\). Their vertex sets may intersect.
+
+\begin{proposition}[Bounded number of leaves]\label{thm:few}
+For each fixed \(L\), every sufficiently large tree \(T\) with at most \(L\) leaves satisfies \(b(T)\le M\).
+\end{proposition}
+\begin{proposition}[Few edge-disjoint tripods]\label{thm:sparseexact}
+There are constants \(c,\delta>0\) such that, for all sufficiently large
+\(M\), every tree \(T\) on \(n\) vertices with \(M=\lceil\sqrt n\rceil\),
+at least \(M/4-2\) leaves, and \(\nu_{\lfloor\delta M\rfloor+1}(T)\le cM\)
+satisfies \(b(T)\le M\).
+\end{proposition}
+\begin{proposition}[Many edge-disjoint tripods]\label{thm:denseexact}
+For every fixed \(c,\delta>0\) and all sufficiently large \(M\), every
+tree \(T\) on \(n\) vertices with \(M=\lceil\sqrt n\rceil\) and
+\(\nu_{\lceil\delta M\rceil}(T)\ge cM\) satisfies \(b(T)\le M\).
+\end{proposition}
+
+The reason to count tripods comes from a longest path \(P\) in a tree.
+If a vertex is at distance \(h\) from \(P\), its path to \(P\) and the
+two directions along \(P\) contain a tripod of arm length \(h\).
+With few edge-disjoint tripods one can delete a small set of edges
+so that each remaining component lies close to a path.
+Section~\ref{sec:sparseexact} covers these paths and their branches.
+With many tripods we instead view the edges as intervals and apply the
+metric covering theorem stated in Section~\ref{sec:prelim}. The
+distinction between real and integer radii matters here. A cover of
+each piece separately may use a large radius several times, while the
+burning process supplies it only once. Section~\ref{sec:shape} shows
+that the difficult case consists almost entirely of pieces close to
+equal-arm stars. Section~\ref{sec:integer} assigns the available
+integer radii to those pieces.
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Suppose that counterexamples have unbounded order. We may take them
+to be trees of square order \(M^2\). Indeed, extending a path from a
+leaf until the order is \(M^2\) does not change \(M\), and contracting
+the added path sends a cover of the larger tree to one of the original
+tree. By Proposition~\ref{thm:few} the leaf counts of these
+counterexamples are unbounded.
+
+For each leaf count \(\ell\) that occurs, choose a counterexample of
+square order \(M^2\) with that leaf count and with \(M\) as small as
+possible. The chosen values of \(M\) are unbounded since \(M^2\ge\ell\).
+Suppose that a chain in such a tree has at least \(2M\) edges. Shortening
+it by \(2M-1\) edges preserves both its endpoints and the leaf count.
+The smaller tree has order \((M-1)^2\) and burns in at most \(M-1\)
+rounds by minimality. The edge-insertion lemma of Bastide et al.\
+extends this cover to the original tree in \(M\) rounds
+\cite[Lemma~13]{Bastide}. Hence every chain has at most \(2M-1\) edges.
+
+Suppressing the vertices of degree two leaves a tree with \(\ell\)
+leaves and at most \(\ell-2\) vertices of degree at least three.
+Thus there are at most \(2\ell-3\) chains and
+\[
+                         M^2-1\le(2\ell-3)(2M-1).
+\]
+In particular \(\ell\ge M/4-2\). Take \(c,\delta\) from
+Proposition~\ref{thm:sparseexact} and choose a tree in the sequence
+with \(M\) sufficiently large for both tripod propositions. If
+\(\nu_{\lfloor\delta M\rfloor+1}(T)\le cM\), the first of these
+propositions gives the required cover. Otherwise, shortening each
+arm to \(\lceil\delta M\rceil\) if necessary gives the hypothesis of
+Proposition~\ref{thm:denseexact}. In either case \(b(T)\le M\), a
+contradiction.
+\end{proof}
+
+\section{Trees with a bounded number of leaves}\label{sec:few}
+
+The path-forest theorem of Tan and Teh is particularly useful at square
+order. For a fixed number of paths of total order \(M^2\), it gives an
+\(M\)-round cover as soon as the shortest path has sufficiently many
+vertices \cite[Theorem~1.3]{TT}. At this order the available path
+capacities sum to \(M^2\), so the cover partitions the forest into
+intervals of orders \(1,3,\ldots,2M-1\). We use the freedom to
+reorder the intervals within each path.
+
+\begin{proof}[Proof of Proposition~\ref{thm:few}]
+Suppose that counterexamples with at most \(L\) leaves have unbounded
+order. Extend each to square order \(M^2\) as in the proof of
+Theorem~\ref{thm:main}. There are only finitely many possible trees
+after vertices of degree two are suppressed. Along a subsequence the
+suppressed tree is fixed and the length of each chain is either
+constant or tends to infinity. Call chains of the latter kind long.
+There is at least one long chain.
+
+Remove the edges and internal vertices of the long chains. Each
+remaining component has bounded order, say at most \(h\). Contract
+each component to a vertex and represent each long chain by an edge.
+In the resulting tree, choose an edge \(e\). Assign to each component
+the interior of the first chain on the path from that component
+towards \(e\). For the two components incident with \(e\), instead divide
+its chain interior into two consecutive halves and assign each half
+to its adjacent component. This partitions the original vertices into
+a fixed number of sets. Each set consists of a component of order
+at most \(h\) and a path attached to it whose order tends to infinity.
+
+Replace each set by a path of the same order and apply the path-forest
+theorem. Eventually every path has more than \(h^2\) vertices. Since
+\(1+3+\cdots+(2h-1)=h^2\), each path receives an interval of order
+\(2r+1\) with \(r\ge h\). Put this interval first at the end
+corresponding to the bounded component. In the original tree its
+\(2r+1\) vertices form a connected subtree containing the whole
+component. Its diameter is at most \(2r\), so a center covers it
+with radius \(r\). Each remaining interval is a segment of the
+attached path and uses its assigned radius. This covers the original
+tree in \(M\) rounds, a contradiction.
+\end{proof}
+
+\section{Trees with few edge-disjoint tripods}\label{sec:sparseexact}
+
+We prove Proposition~\ref{thm:sparseexact} by decomposing the tree into
+long paths with short attached branches and a small remainder. The
+leaves of the remainder and the attached branches provide the capacity
+needed to assign distinct integer radii to the paths.
+
+An available radius \(r\) may be used for at most one ball. Its
+\emph{capacity} is \(2r+1\), the number of consecutive vertices that it
+can cover on a path. We also call \(r\) its \emph{label}, particularly
+when a smaller radius is used temporarily in the construction. Labels
+divisible by eight will be reserved for the path allocation and for
+covering attached branches left uncovered by that allocation.
+
+\subsection{A set of edges meeting every long tripod}
+
+\begin{lemma}[Hitting all tripods]\label{lem:sp-hitting}
+For an integer \(h\ge0\), let \(\nu\) be the maximum number of
+edge-disjoint tripods in a tree, each with three arms of length
+\(h+1\). There is a set of at most \(3\nu\) edges whose deletion
+leaves components in which every vertex is within distance \(h\)
+of a longest path.
+\end{lemma}
+
+\begin{proof}
+Root the tree. Among the tripods not yet considered, choose one whose
+vertex nearest the root has greatest depth, and denote that vertex
+by \(v\). Include in \(F\) the at most three edges of this tripod
+incident with \(v\). Remove from consideration every tripod sharing
+an edge with the chosen one, and continue until none remains.
+
+Every tripod removed at a step contains an edge added to \(F\) at
+that step. To verify this, let \(w\) be its vertex nearest the root,
+and let \(u\) be the lower endpoint of an edge shared with the
+chosen tripod. Both \(w\) and \(v\) are ancestors of \(u\).
+The choice of the tripod gives
+\(\operatorname{depth}(w)\le\operatorname{depth}(v)\).
+The path from \(w\) to \(u\), which belongs to the removed
+tripod, therefore contains \(v\) and the first edge below \(v\)
+in the chosen tripod. The tripods chosen in successive steps are
+edge-disjoint. Hence \(|F|\le3\nu\).
+
+No component of the tree after deleting \(F\) contains a tripod
+of the prescribed size. Suppose that a vertex in such a component
+were at distance at least \(h+1\) from a longest path \(P\). Its path to
+\(P\), together with the two directions along \(P\), would
+contain a tripod with three arms of length \(h+1\). Each direction
+along \(P\) has the required length, since otherwise the
+vertex outside it would give a longer path. This contradiction
+proves the lemma.
+\end{proof}
+
+\subsection{Decomposition along longest paths}
+
+Fix \(\rho=10^{-6}\), and choose positive constants satisfying
+\[
+ \delta\le\min(10^{-15},\rho/1000),\qquad
+ c\le\min(10^{-7},\rho/1000).
+\]
+Let \(T\) satisfy the hypotheses of
+Proposition~\ref{thm:sparseexact}, and put
+\(h=\lfloor\delta M\rfloor\). All subsequent inequalities are
+for sufficiently large \(M\). Lemma~\ref{lem:sp-hitting} gives a
+set of at most \(3cM\) edges whose deletion leaves
+\(q_0\le3cM+1\) components. In each component choose a longest path.
+Every vertex of that component is within distance \(h\) of the
+chosen path. Let \(D_0\) be the sum of the lengths of these paths.
+
+First suppose that \(D_0<(1-\rho)M^2\). Concatenating their
+vertex lists gives an auxiliary path on \(D_0+q_0\) vertices,
+which has a cover in
+\[
+                       k=\left\lceil\sqrt{D_0+q_0}\right\rceil
+\]
+rounds. Split every covering interval that crosses a join into its
+fragments on the original paths. The original ball, projected to one
+of these paths, covers one fragment. Assign distinct additional radii
+\(k,k+1,\ldots\) to the other fragments. There are at most
+\(q_0-1\) additional fragments, since each requires a join.
+Increasing all assigned radii by \(h\) covers \(T\). The number
+of rounds is at most \(h+k+q_0-1\le M\), because
+\[
+             k\le(1-\rho/3)M+1,\qquad
+             h+q_0\le5\rho M/1000.
+\]
+
+It remains to consider \(D_0\ge(1-\rho)M^2\). On each chosen
+path mark the projections of all endpoints of the deleted edges
+in its component. Together with the path endpoints, these marks
+divide the paths into at most \(3q_0-2\) segments. From every
+segment of length at least \(24M\), retain the middle path after
+removing \(2M\) edges at each end. We call these retained paths
+\emph{spines}.
+
+At an internal vertex of a spine, group the off-spine components
+with that attachment vertex into a single rooted subtree. We call
+this subtree an \emph{attached branch}. Every attached branch has
+height at most \(h\). All edges not in a spine or one of its
+attached branches form connected remainder components. Every
+nonempty remainder component meets a spine and contains the adjacent
+end segment of length \(2M\). Indeed, connectedness ensures that
+it meets a spine, and no projection of a deleted edge lies in that
+end segment. Thus every remainder component has at least \(2M\)
+edges.
+
+There is at least one spine. Otherwise
+\(D_0\le72q_0M<(1-\rho)M^2\), contrary to the present case.
+Let \(q\) be the number of spines, \(D\) their total length,
+\(X\) the total length of their attached branches, and \(L\)
+the total length of the remainder. These quantities satisfy
+\[
+ q\le3q_0\le12cM,\qquad
+ X+L\le\rho M^2+72q_0M<2\rho M^2,\qquad
+ n=1+D+X+L.
+\]
+
+\subsection{A two-ball covering lemma}
+
+\begin{lemma}\label{lem:two-balls}
+A unit-edge tree with \(E\) edges is covered by two radii
+\(r\ge s\ge0\) whenever
+\begin{equation}
+                   E\le\min(2r+2s+1,\ 3r+1).
+                   \label{eq:li2}
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Choose a longest path \(P\) with endpoints \(A,B\) and length \(D\).
+If \(D\le2r\), a vertex center has eccentricity at most \(r\),
+so one ball suffices. Suppose instead that \(D\ge2r+1\).
+
+Place a radius-\(r\) ball at the vertex of \(P\) at distance
+\(r\) from \(A\). For a vertex whose projection onto \(P\)
+has coordinate \(z\), measured from \(A\), let \(h\) be its
+distance from that projection. Since \(P\) is a longest path,
+\(h\le\min(z,D-z)\). The ball therefore covers exactly the vertices
+at distance at most \(2r\) from \(A\).
+
+The smallest subtree containing the missed vertices (their hull) contains \(B\). Choose a missed
+vertex with least projection coordinate \(z\), and denote its
+distance from \(P\) by \(h\). Then \(z+h\ge2r+1\). If this
+hull contains \(e_A\) edges outside \(P\), its edge count
+is at most \(D-z+e_A\), and its diameter is at least \(D-z+h\).
+A walk traversing a longest path of the hull once and every other edge
+twice visits all its vertices in at most
+\begin{equation}
+ 2(D-z+e_A)-(D-z+h)
+       \le D-2r-1+2e_A
+       \label{eq:li3}
+\end{equation}
+steps.
+
+Define \(e_B\) by the corresponding construction from \(B\).
+No branch outside \(P\) contributes edges to both hulls.
+Otherwise a deepest vertex of that branch would have distance at
+least \(2r+1\) from both \(A\) and \(B\). The subtree spanned
+by these three vertices would have at least
+\[
+                \left\lceil\frac{D+4r+2}{2}\right\rceil
+                       \ge3r+2
+\]
+edges, contradicting \(E\le3r+1\).
+
+It follows that \(e_A+e_B\le E-D\). For one of the two
+constructions, the bound in \eqref{eq:li3} is at most
+\(E-2r-1\le2s\). A vertex at a middle step of the resulting
+walk is within distance \(s\) of every vertex on it. A
+radius-\(s\) ball at that vertex completes the cover.
+\end{proof}
+
+On a path, the two balls can cover \(2r+2s+2\) consecutive
+vertices. This accounts for the term \(2r+2s+1\) in the edge bound.
+
+\subsection{Covering the remainder}
+
+The next lemma assigns radii to the remainder while preserving a
+capacity saving proportional to its number of leaves. The restriction
+on multiples of eight leaves a separate collection of radii available
+for the spines.
+
+\begin{lemma}\label{lem:remainder}
+Let \(M\ge1024\), \(0<\lambda\le10^{-4}\), and let a forest
+have \(L\le\lambda M^2\) edges and \(\ell_R\) leaves.
+If each component has at least \(2M\) edges, the forest can be
+covered by distinct positive integer radii at most \(M/2\),
+none divisible by eight, with total capacity at most
+\[
+                         L-\frac{11}{12}\ell_R+50\lambda M.
+\]
+\end{lemma}
+
+\begin{proof}
+Delete the leaves of each component. A component with \(E_i\)
+edges and \(\ell_i\) leaves retains \(E'_i=E_i-\ell_i\)
+edges and at least one vertex. Increasing every radius in a cover
+of the retained tree by one also covers the deleted leaves.
+
+Put \(a=\lceil M/8\rceil\). If \(E'_i\ge M/2\), partition
+the retained edges into connected pieces with between \(a\) and
+\(3a-2\) edges. Such a partition can be constructed as follows.
+Root the retained tree and choose a deepest vertex with at least
+\(a\) descendant edges. Each branch toward a child has at most
+\(a\) edges, including its first edge. A minimal collection of
+these branches with total length at least \(a\) has at most
+\(2a-1\) edges. Remove its edges while retaining their common
+vertex, and repeat. Any final remainder with fewer than \(a\)
+edges is joined to an incident piece.
+
+For a piece with \(E\) edges, consider the integer choices
+\[
+        \lceil E/3\rceil\le r\le\lfloor5E/12\rfloor,
+        \qquad s=\lfloor E/2\rfloor-r.
+\]
+They satisfy \(r>s\ge0\), \(E\le3r+1\), and
+\(E\le2r+2s+1\). Lemma~\ref{lem:two-balls} gives a cover
+with radii \(r,s\). After the increase needed to restore the
+leaves, the assigned labels are \(r+1,s+1\), with combined
+capacity at most \(E+6\). There are at least
+\(E/12-1\ge M/128\) candidate integers \(r\). Avoiding
+multiples of eight in both labels excludes at most two residue
+classes, leaving at least \(3M/512-2\ge M/256\) choices.
+
+If \(E'_i<M/2\), a vertex center of the retained component
+may receive any label from
+\(\lceil E'_i/2\rceil+1\) through
+\(\lceil E'_i/2\rceil+\lfloor M/16\rfloor\).
+At least \(M/32\) of these choices are not divisible by eight.
+The capacity is at most
+\[
+ E'_i+M/8+2\le E_i-\frac{11}{12}\ell_i+2,
+\]
+because \(\ell_i>3M/2\).
+
+The labels can be chosen successively without repetition. There
+are at most \(8\lambda M\) two-ball pieces and
+\(\lambda M/2\) one-ball components, so fewer than
+\(17\lambda M\) labels have been assigned at any earlier stage.
+Each assigned label excludes at most two candidate pairs.
+The inequality \(34\lambda M<M/256\) therefore leaves an
+available pair at every two-ball piece. For a one-ball component,
+fewer than \(17\lambda M<M/32\) choices are excluded.
+All assigned labels are at most \(M/2\).
+
+The capacity error beyond the stated leaf saving is at most
+\[
+                   6(8\lambda M)+2(\lambda M/2)
+                            <50\lambda M.
+\]
+This proves the lemma.
+\end{proof}
+
+\subsection{Capacity available for the spines}
+
+Apply Lemma~\ref{lem:remainder} with \(\lambda=2\rho\) to
+the remainder components, and let \(\ell_R\) be the sum of their
+leaf counts. The assigned radii avoid multiples of eight and have
+total capacity
+\begin{equation}
+                    C_R\le L-\frac7{10}\ell_R+100\rho M.
+                    \label{eq:sp1}
+\end{equation}
+Write \(\ell\) for the number of leaves of \(T\).
+
+The spines have \(D+q\) vertices in total. This count includes
+their boundary vertices, which may also belong to remainder
+components. The unassigned labels in \(0,\ldots,M-1\) have
+total capacity
+\[
+ S_0=M^2-C_R
+       \ge M^2-L+\frac7{10}\ell_R-100\rho M.
+\]
+Since \(n=1+D+X+L\le M^2\), the surplus over the spine
+orders satisfies
+\begin{equation}
+ S_0-(D+q)
+       \ge X+\frac7{10}\ell_R-q+1-100\rho M.
+       \label{eq:sp2}
+\end{equation}
+
+Every leaf of an attached branch other than its root is a leaf of
+\(T\). Any original leaf outside the attached branches belongs
+either to a remainder component or to a spine endpoint. There are
+at most \(2q\) endpoints. Thus, if \(\ell_B\) is the total
+number of leaves in the attached branches other than their roots,
+\begin{equation}
+                         \ell\le\ell_B+\ell_R+2q.
+                         \label{eq:sp3}
+\end{equation}
+Additional boundary leaves counted in \(\ell_R\) only strengthen
+this inequality.
+
+\subsection{Allowances for the attached branches}
+
+We distinguish two cases according to the total length \(X\).
+In the first case all path radii are reduced by the same amount
+before the path allocation. In the second case the original radii
+are retained, with separate allowances at path endpoints and at
+roots where a covering interval ends.
+
+\paragraph{Case \(X\ge3hM\).}
+Discard the unassigned labels below \(h\). For every remaining
+label \(r\), use the temporary radius \(r-h\). In particular,
+the label \(h\), if available, gives temporary radius zero.
+Each retained label loses \(2h\) units of capacity, and each
+discarded label loses at most \(2h\). There are at most \(M\)
+labels, so the total loss is at most \(2hM\). When \(h=0\)
+there is no loss, including at label zero.
+
+Using \(X\ge3hM\), \(\ell_B\le X\), and
+\eqref{eq:sp2}--\eqref{eq:sp3}, the remaining surplus is at least
+\begin{equation}
+ \frac X3+\frac7{10}\ell_R-q-100\rho M
+       \ge\frac{\ell}{3}-\frac53q-100\rho M.
+       \label{eq:sp4}
+\end{equation}
+Once the temporary radii cover the spines, restoring the amount
+\(h\) covers all their attached branches. In this case put
+\(z=h\). No radii for uncovered branches or endpoint extensions
+are required.
+
+\paragraph{Case \(X<3hM\).}
+Here \(h\ge1\), and we put \(z=0\). Call an attached branch
+an \emph{end branch} if its root is within distance \(h\) of
+a spine endpoint. All other attached branches are
+\emph{interior branches}. Denote their total lengths and numbers
+of leaves other than their roots by
+\[
+       X_{\rm end},X_{\rm int},
+       \qquad \ell_{\rm end},\ell_{\rm int}.
+\]
+For a rooted attached branch with length \(a\), height \(b\),
+and \(t\) leaves other than its root,
+\begin{equation}
+                              b\le a-t+1.
+                              \label{eq:sp5}
+\end{equation}
+A longest rooted path contains one leaf, and every other leaf
+has a distinct terminal edge outside that path.
+
+Extend each spine endpoint by
+\(\max(0,\max_v(h_v-s_v))\) artificial edges. Here \(h_v\)
+is the height of an end branch rooted at \(v\), and \(s_v\)
+is the distance from \(v\) to the relevant endpoint. The maximum
+over an empty set is taken to be zero. By \eqref{eq:sp5}, the
+extension at one endpoint is at most the total length of its end
+branches minus their number of leaves, plus one. For several
+branches this follows by bounding the maximum by the largest
+\(a-t+1\), and observing that \(a-t\ge0\) for the others.
+Consequently the total extension \(P_{\rm end}\) satisfies
+\begin{equation}
+                P_{\rm end}\le
+                X_{\rm end}-\ell_{\rm end}+2q.
+                \label{eq:sp6}
+\end{equation}
+The leaf term in this estimate is retained in the capacity
+calculation below.
+
+Reserve
+\[
+                   J=\left\lfloor300000X_{\rm int}/M\right\rfloor
+\]
+consecutive available positive labels divisible by eight, beginning
+with the smallest such label at least \(h\). These labels are
+all below \(0.01M\). Their combined capacity \(W\) satisfies
+\begin{equation}
+ \begin{aligned}
+ W&\le J(2h+16J+17)\\
+  &\le\frac{300000X_{\rm int}}M(14400019h)
+   \le0.01X_{\rm int}.
+ \end{aligned}
+ \label{eq:sp7}
+\end{equation}
+The inequalities use \(J\le900000h\), \(h\ge1\), and
+\(h/M\le10^{-15}\). When \(J=0\), we take \(W=0\).
+
+After subtracting the capacities in \eqref{eq:sp7} and adding
+the endpoint extensions in \eqref{eq:sp6}, the surplus is at least
+\begin{equation}
+ \begin{aligned}
+ .99X_{\rm int}+\ell_{\rm end}
+       +.7\ell_R-3q-100\rho M
+   &\ge .7\ell-4.4q-100\rho M\\
+   &\ge \ell/3-5q-100\rho M.
+ \end{aligned}
+ \label{eq:sp8}
+\end{equation}
+Here \(\ell_{\rm int}\le X_{\rm int}\), and
+\eqref{eq:sp3} accounts for the remaining leaves.
+
+In both cases, \eqref{eq:sp4} or \eqref{eq:sp8} gives a surplus
+of at least
+\begin{equation}
+ \frac M{12}-\frac23-5\cdot10^{-5}M-\frac M{100}
+                       >\frac M{16}>32q.
+ \label{eq:sp9}
+\end{equation}
+We use this surplus to accommodate integer errors in the allocation
+to individual spines.
+
+\subsection{Allocation of the available radii}
+
+After subtraction of \(z\), the radii available for the path
+allocation are distinct nonnegative integers. Let \(S\) be the
+sum of their capacities. Their original labels remain distinct
+members of \(0,\ldots,M-1\). Put
+\[
+                   K=16\left\lfloor\frac{M-1}{16}\right\rfloor.
+\]
+Consider the complementary pairs of original labels
+\[
+ \{r,K-r\},\qquad r\in8\mathbb Z,\qquad
+ K/10\le r,K-r\le9K/10,\qquad r\ne K/2.
+\]
+All these labels are available. They lie outside the range reserved
+for uncovered interior branches and are at most \(M-1\).
+For sufficiently large \(M\), they comprise at least \(0.098M\)
+individual labels. After subtraction of \(z\), every pair has
+the same capacity
+\begin{equation}
+                              P=2K+2-4z,
+                              \label{eq:sp10}
+\end{equation}
+and each of its two reduced radii exceeds \(0.09M\).
+
+Call the remaining labels \emph{ordinary}. Each ordinary label
+whose reduced radius is less than \(0.001M\) is placed after
+the two intervals of a different complementary pair. There are
+at most \(0.001M+1\) such labels. The resulting three intervals
+form one block. Each unused complementary pair forms a two-interval
+block, and each other ordinary label forms a one-interval block.
+Every block has capacity between \(0.002M\) and \(2.03M\).
+If radius zero is present, its interval has one vertex and is
+included among the appended ordinary intervals.
+
+For each spine reserve three positions for complementary pairs
+without appended intervals. One pair will supply the first and
+last intervals of the spine. The other two positions will be
+used to adjust the allocations at its two boundaries. Initially
+every such position has capacity \(P\), independently of the
+labels later assigned to it.
+
+Give each spine a target equal to its required vertex order,
+including any endpoint extensions, plus \(32\).
+By \eqref{eq:sp9}, the final target can be increased so that
+the sum of all targets is exactly \(S\). Subtract \(3P\)
+from each target to account for its three reserved pair positions.
+Place all remaining blocks in any fixed order, and partition this
+list at block boundaries nearest the successive cumulative residual
+targets. Every residual target exceeds \(5M\), so these boundaries
+occur in order. Each cumulative error has absolute value at most
+\(1.015M\).
+
+At each boundary between successive spine allocations, round the
+required correction to a multiple \(16d\) of sixteen. The
+remaining error has absolute value at most eight. Choose one of
+the reserved pair positions on each side of this boundary, using
+different positions at successive boundaries. Exchanging labels
+\(x,y\) with \(x-y=8d\), in the appropriate direction, changes
+the cumulative capacity by \(16d\). The total capacity is unchanged.
+The extra \(32\) vertices included in each target allow for the
+remaining errors for either parity.
+
+Such exchanges are always possible. The required label difference
+has magnitude at most \(0.508M\). The multiples-of-eight interval
+provides more than \(0.035M\) ordered choices before exclusions.
+The omitted midpoint and a possible complementary coincidence
+exclude at most three choices. Earlier exchanges fix at most
+\(4q\) individual labels, including their partners, and therefore
+exclude at most \(8q\) further choices. At least one valid
+choice remains. A zero correction requires no labels to be fixed.
+Every block changed by an exchange has capacity greater than \(0.9M\).
+
+The resulting allocation to each spine differs from its target
+by at most sixteen, and hence is at least its required order.
+Insert any additional vertices near the middle of that spine so
+that its auxiliary order equals its allocated capacity. Contraction
+of these inserted intervals and of the endpoint extensions will
+later recover the original piece.
+
+\subsection{Random placement of the interval boundaries}
+
+Permute the still-unfixed complementary pairs uniformly among
+their positions, and orient them independently and uniformly.
+On each spine, place the two intervals of its designated pair
+first and last. All other blocks occur in their previously fixed
+order between them. The total length of every block is fixed,
+including the blocks changed by exchanges.
+
+For any fixed integer coordinate, the probability that it is an
+internal cut is at most \(10^5/M\). We justify this estimate
+by first exposing the initial interval, before exposing the pair
+in the block containing the coordinate. The initial interval
+length is uniform on more than \(0.09M\) different integers
+in a range of width less than \(2M\).
+
+Complete block boundaries, fixed internal interval endpoints,
+and the endpoint preceding an appended ordinary interval occur
+at fixed offsets from this initial length. Since every block has
+length at least \(0.002M\), at most \(1003\) blocks can meet
+an interval of width \(2M\). At most \(4100\) fixed offsets
+can therefore place a cut at the specified coordinate. Conditional
+on the initial interval, that coordinate lies in at most one block
+interior. The additional random cut in that block has probability
+at most \(1/(0.09M)\). These estimates give the claimed bound.
+The odd interval lengths affect which coordinates are attainable,
+but do not change either probability estimate.
+
+If \(X\ge3hM\), the reduced radii cover the spines. Restoring
+\(z=h\) then covers every attached branch.
+
+Suppose instead that \(X<3hM\). By the definition of the
+endpoint extensions, the root of an end branch lies at distance
+between its height and \(2h\) from the relevant auxiliary
+endpoint. The first and last covering intervals have at least
+\(0.18M\) vertices. Their midpoint balls therefore cover all
+end branches.
+
+Consider an interior attached branch rooted at coordinate \(p\),
+with height \(h_v\). It can remain uncovered only if an interval
+cut occurs at one of the integer coordinates
+\[
+                         p-h_v+1,\ldots,p+h_v.
+\]
+There are \(2h_v\) such coordinates. The expected number of
+interior roots whose branches are not covered is consequently
+at most
+\[
+          \frac{2\cdot10^5}{M}\sum_{\rm int}h_v
+                    \le\frac{300000X_{\rm int}}M.
+\]
+Some realization has at most \(J\) such roots. The \(J\)
+reserved radii cover the corresponding branches when centered
+at their roots, since every reserved radius is at least \(h\).
+
+Finally contract all the artificial intervals. Every original
+vertex is covered by balls with distinct original labels from
+\(0,\ldots,M-1\). Thus \(T\) burns in \(M\) rounds, proving
+Proposition~\ref{thm:sparseexact}. \hfill\(\square\)
+
+\section{Covers of metric trees}\label{sec:prelim}
+
+For the proof of Proposition~\ref{thm:denseexact}, we first allow centers
+to lie inside edges and radii to be real. A \emph{finite metric tree} is
+a finite tree in which each edge is a closed interval of positive length.
+Distance is measured along the unique path between two points. For a
+metric tree \(T\), we write \(|T|\) for its total edge length. A subtree
+is a closed connected subset. The \emph{hull} of a finite set is the
+union of the paths between its points. All balls are closed. A tree of
+diameter \(D\) lies in the ball of radius \(D/2\) about the midpoint of
+a longest path. Indeed, a point projecting to distance \(u\) along that
+path lies at distance at most \(\min(u,D-u)\) from its projection.
+
+A \emph{random cover} of \(T\) is a random finite collection of balls
+whose union contains \(T\). Its \emph{radius measure} assigns to a Borel
+set \(I\) the expected number of balls with radius in \(I\), counting
+multiplicity. Thus a bound \(C\,dr\) on this measure says in particular
+that the expected number of radii in \([u,v]\) is at most \(C(v-u)\).
+The following forms of the covering theorem and the duality theorem
+are due to Wu and Lu \cite{WL}.
+
+\begin{theorem}[Wu and Lu]\label{thm:metric-covering}
+Let \(T\) be a finite metric tree of length \(a\).
+\begin{enumerate}
+\item If \(a\ge 2s>0\), there is a random cover with radii in
+\([0,s]\) and radius measure at most \((a/s^2)\,dr\)
+\cite[Theorem~1.3]{WL}.
+\item Let \(0<s\le a\) and let \(\beta\) be a finite nonnegative
+measure on \([0,s]\). For each probability measure \(\sigma\) on \(T\),
+put \(m_\sigma(r)=\max_{x\in T}\sigma(B_T(x,r))\). There is a random
+cover with radius measure at most \(\beta\) if and only if
+\[
+                 \int_{[0,s]}m_\sigma(r)\,d\beta(r)\ge1
+                 \qquad\text{for every }\sigma .
+\]
+It suffices to test measures supported on finitely many points
+\cite[Theorem~4.7]{WL}.
+\end{enumerate}
+\end{theorem}
+
+To see why the integral condition is necessary, distribute mass one
+on \(T\) according to \(\sigma\). Every cover collects at least one
+unit of mass in total, and a radius-\(r\) ball collects at most
+\(m_\sigma(r)\). Taking expectations gives the inequality. We shall
+also use the fractional form of the theorem. A measure on balls is
+a \emph{fractional cover} if, for each point, the balls containing
+it have total weight at least one. Such a measure can be rounded to
+a random cover without increasing its expected measure on any set of
+center-radius pairs \cite[Corollary~2.19]{WL}.
+
+We usually rescale so that the maximum permitted radius is one. Write
+\(C(T)\) for the infimum of the \(C\) for which some random cover of
+\(T\) has radius measure at most \(C\,dr\) on \([0,1]\). We call \(C\)
+a \emph{uniform coefficient} for such a cover. The theorem gives
+\(C(T)\le a\) for \(a\ge2\). A star with \(p\ge2\) arms of length one
+attains equality. A ball of radius less than one meets at most one
+of its tips, and a radius measure bounded by \(C\,dr\) assigns zero
+mass to the radius one. Thus every such cover uses at least \(p\)
+balls almost surely.
+
+For the return to integer radii, we also need to know how often large
+radii occur. If \(N\) is the number of balls and \(H(t)\) the number
+with radius greater than \(t\), the uniform bound \(a\,dr\) gives
+\(\E N\le a\) and \(\E H(t)\le a(1-t)\). We say that \(T\) admits
+\emph{tail parameter} \(d\in[0,1]\) if it has a random cover satisfying
+\begin{equation}\label{eq:tail}
+  \E N\le a,\qquad
+  \E H(t)\le a(1-t)-ad\min(t,1-t)\qquad(0\le t\le1).
+\end{equation}
+A positive \(d\) reduces the expected number of radii above every
+interior threshold, even when the bound on the total count is sharp.
+
+For a probability measure \(\sigma\) on \(T\), write
+\[
+ F_\sigma=\int_0^1m_\sigma(r)\,dr,\qquad
+ G_\sigma=\int_{1/2}^1m_\sigma(r)\,dr-\int_0^{1/2}m_\sigma(r)\,dr.
+\]
+Monotonicity of \(m_\sigma\) gives \(0\le G_\sigma\le1\). Condition
+\eqref{eq:tail} is equivalent, for \(a\ge2\), to
+\begin{equation}\label{eq:dual}
+               F_\sigma-1/a\ge dG_\sigma
+               \qquad\text{for every }\sigma .
+\end{equation}
+Indeed, consider the measure with density \(a(1+d)\) on the lower
+half of \([0,1]\) and \(a(1-d)\) on the upper half. Its total mass
+and its masses on \((t,1]\) are the bounds in \eqref{eq:tail}.
+Its integral against \(m_\sigma\) is \(a(F_\sigma-dG_\sigma)\), so
+Theorem~\ref{thm:metric-covering} gives sufficiency. Conversely,
+\eqref{eq:tail} bounds the integral of every nonnegative nondecreasing
+function by its integral against this measure. This follows first for
+indicators of upper intervals, using one-sided limits for closed
+intervals, and then by integration over the level sets of the function.
+Applying the bound to \(m_\sigma\) proves necessity.
+
+\section{Trees with many edge-disjoint tripods}\label{sec:shape}
+
+Fix \(c,\delta>0\) as in Proposition~\ref{thm:denseexact} and suppose
+there is a sequence of counterexamples with \(M\to\infty\). We shall
+show that each tree in a subsequence splits into boundedly many
+exceptional pieces and a family of pieces close to equal-arm stars.
+Moreover, the total number of arms in this family is \(M+O(1)\).
+Throughout this section, constants may depend on \(c,\delta\) and on
+parameters fixed in terms of them. All asymptotic statements refer to
+\(M\to\infty\).
+
+\subsection{A partition retaining long tripods}
+
+We may decrease \(c,\delta\) so that \(c\le1\) and \(\delta\le1/100\).
+Put \(\alpha=c\delta/20\) and fix
+\(H\ge\max\{20/c,1000,1000/\alpha\}\). Give each edge length \(1/P\),
+where \(P=M-s\). Here \(s\) is a fixed positive integer to be chosen
+in Section~\ref{sec:compmatch}. This reserves a constant number of
+radii for rounding. All estimates used to choose \(s\) hold for any
+fixed \(s\) and sufficiently large \(M\).
+
+Choose at least \(cM\) edge-disjoint tripods and shorten their arms to
+\(\lceil\delta P\rceil\) edges. Mark these tripods. We partition the
+edges of \(T\) into connected pieces, of length between \(H\) and
+\(6H\), while keeping a positive fraction of the marked tripods intact.
+
+Root the tree and choose a deepest vertex whose descendant edges have
+total length at least \(H\). Each branch at a child of this vertex,
+including its incident edge, has length less than \(H+1/P\).
+Group together the child branches whose first edges lie in the same
+intact marked tripod. Put each remaining child branch in a group of
+its own. The groups are disjoint and each contains at most three
+branches. Take whole groups until their combined length first reaches
+\(H\), remove their edges as one piece, and keep their common vertex
+in the remaining tree. The removed piece has length at most
+\(4H+3/P\). A marked tripod separated by the cut must use the parent
+edge, so at most one such tripod is lost.
+
+Repeat the construction and join any final remainder of length less
+than \(H\) to a piece that meets it. The resulting pieces have lengths
+in \([H,6H]\). Their combined length is at most \(M^2/P\le2P\), so
+there were at most \(2P/H\) cuts. A piece contains at most
+\(2H/\delta\) edge-disjoint marked tripods, since each has length at
+least \(3\delta\). It follows that at least
+\[
+                    \beta P,\qquad \beta=(c-2/H)\delta/(2H),
+\]
+pieces contain an intact marked tripod. We call these pieces marked.
+
+\subsection{Pieces close to equality in the covering theorem}
+
+For a piece \(Q\) write \(a_Q=|Q|\). Its uniform coefficient satisfies
+\(C(Q)\le a_Q\) by Theorem~\ref{thm:metric-covering}. We compare two
+metric trees using their Gromov--Hausdorff distance \(d_{\rm GH}\)
+together with the absolute difference between their total lengths.
+Recall that a \emph{correspondence} pairs points of the two trees,
+with every point on each side in at least one pair. Its distortion
+is the supremum of \(|d(x,x')-d(y,y')|\) over pairs \((x,y),(x',y')\).
+The distance \(d_{\rm GH}\) is half the least distortion. We keep
+track of total length separately because arbitrarily many short
+pendant edges can contribute appreciable length.
+
+\begin{lemma}\label{lem:nearly-sharp}
+Fix \(H\ge1000\). If \(H\le a_j=|Q_j|\le6H\) and
+\(a_j-C(Q_j)\to0\), then a subsequence converges to an interval or
+to a star with all arms of length one, both in \(d_{\rm GH}\) and in
+total length.
+\end{lemma}
+\begin{proof}
+We first bound the number of leaves at negligible cost in length.
+Starting at all current leaves, trim the tree inwards at unit speed
+until at most \(N=\lceil24H\rceil+1\) leaves remain. Write \(z\) for
+the elapsed time and \(l\) for the remaining length. While trimming,
+the tree loses length at rate at least \(N\), so \(l\le a_j-Nz\) and
+\(z\le1/4\). Every removed point is within distance \(z\) of the
+remaining tree.
+
+If \(l<2(1-z)\), extend the remaining tree by a segment to length
+\(2(1-z)\). Apply Theorem~\ref{thm:metric-covering} with maximum
+radius \(1-z\), project the centers back to the remaining tree, and
+increase the radii by \(z\). This gives a cover of \(Q_j\) with
+uniform coefficient at most \(2/(1-z)\le8/3\), impossible for
+large \(j\). If \(l\ge2(1-z)\), the same construction without
+extension gives
+\[
+       C(Q_j)\le \frac{l}{(1-z)^2}
+                \le \frac{a_j-Nz}{(1-z)^2}.
+\]
+Since \(N>2a_j+1\) and \(a_j-C(Q_j)\to0\), it follows first that
+\(z\to0\) and then that \(a_j-l\to0\).
+
+After vertices of degree two are suppressed, the remaining trees
+have only finitely many possible isomorphism types. Pass to one
+type, take limits of its edge lengths, and contract every edge whose
+length tends to zero. The resulting finite metric tree \(Q_*\) is
+also the limit of the original pieces, since trimming moved each
+point by at most \(z\) and removed length \(a_j-l\).
+
+It remains to check convergence of the uniform coefficients. Let two
+trees have a correspondence of distortion \(\tau\). Transport a
+finitely supported probability measure by choosing one partner of
+each atom. The points in any radius-\(r\) ball have partners in a
+ball of radius \(r+\tau\), and the same assertion holds in the other
+direction for the transported masses. Thus the two integrals
+\(\int_0^1m_\sigma(r)\,dr\) differ by at most \(\tau\), since
+\(0\le m_\sigma\le1\). By Theorem~\ref{thm:metric-covering}, \(C(Q)\)
+is the reciprocal of the infimum of these integrals over finitely
+supported probabilities. It follows that \(C(Q_*)=|Q_*|\).
+The equality cases are intervals and unit-arm stars by
+Theorem~\ref{thm:classification}.
+\end{proof}
+
+On a marked piece, the three tips of a tripod have all three pairwise
+distances tending to \(2\delta\). For three points on an interval,
+the largest of their pairwise distances is the sum of the other two.
+Marked pieces therefore stay a fixed positive distance from every
+interval. Near a unit-arm star, Corollary~\ref{cor:stars-tail-law}
+gives a fixed positive tail parameter. Only finitely many arm counts
+occur in the length range under consideration. Outside those
+neighborhoods Lemma~\ref{lem:nearly-sharp} gives
+\(a_Q-C(Q)\ge u>0\) uniformly on marked pieces. A uniform
+coefficient at most \(a_Q-u/2\) also gives a positive tail parameter
+by Lemma~\ref{lem:budget-bridges}. Thus all marked pieces admit a
+common positive tail parameter. Use this parameter for \(d_Q\) on
+marked pieces and set \(d_Q=0\) elsewhere. The lower bounds on the
+number and length of the marked pieces give a constant
+\(0<\eta\le1\) such that
+\[
+                              \sum_Q a_Qd_Q\ge\eta P .
+\]
+
+\subsection{Rounding to distinct integer radii}\label{sec:compmatch}
+
+The preceding estimate bounds the number of large radii needed.
+We now show that if a tree fails to burn in \(M\) rounds, the
+total improvement in the uniform coefficients is bounded as well.
+Put \(A=6H\), \(B'=\lceil A+8A/\eta\rceil\) and \(\gamma=\eta/4\).
+Choose an integer \(K'\ge1\) for which
+\(2\sum_{j\ge K'}\exp[-\gamma^2j/(4B')]<1/16\), and fix
+\(s=4B'+2K'+1\) in the definition of \(P\). We claim that
+\begin{equation}
+                         \sum_Q(a_Q-C(Q))\le8s+4 .
+                         \label{eq:ordinary}
+\end{equation}
+
+Put \(u_Q=(a_Q-C(Q))/2\). On each piece choose with equal probability
+between a cover of uniform coefficient \(a_Q-u_Q\) and one with tail
+parameter \(d_Q\). When \(u_Q=0\), the first cover is supplied by
+Theorem~\ref{thm:metric-covering}. The expected number of balls in
+the mixture is at most \(b_Q=a_Q-u_Q/2\), and the expected number of
+radii exceeding \(t\) is at most
+\[
+                 b_Q(1-t)-\tfrac12 a_Qd_Q\min(t,1-t).
+\]
+If \eqref{eq:ordinary} fails, then \(\sum_Q u_Q>4s+2\). Since the
+pieces have total length at most \((P+s)^2/P\), for \(P\ge s^2\)
+we obtain
+\[
+                    \sum_Q b_Q\le (P+s)^2/P-(2s+1)\le P.
+\]
+
+On each piece condition on choosing at most \(B'\) balls, and sample
+the resulting covers independently. The mixture satisfies \eqref{eq:tail} with count bound \(b_Q\)
+and parameter \(a_Qd_Q/(2b_Q)\le1\), since \(b_Q\ge3a_Q/4\).
+Lemma~\ref{lem:condition} therefore preserves the bound \(b_Q\)
+on the mean count. The total increase
+in the bound for radii exceeding \(t\) is at most
+\(2AP\min(t,1-t)/(B'-A)\le(\eta P/4)\min(t,1-t)\).
+Restore unit edge lengths by multiplying all radii by \(P\).
+For each integer \(0\le j\le P\), the expected number of radii
+exceeding \(j\) is now at most \(P-j-\gamma\min(j,P-j)\).
+Lemma~\ref{lem:matching} gives a realization in which each ball
+can be assigned a distinct integer radius at least as large as its
+own and at most \(P+4B'+2K'=M-1\). Moving its center to a nearest
+vertex increases the distance to any covered vertex by at most
+\(1/2\). The new distance is an integer, so it is at most the
+assigned radius. This would cover \(T\) in \(M\) rounds, proving
+\eqref{eq:ordinary}.
+
+For each fixed \(\epsilon>0\), Lemma~\ref{lem:nearly-sharp} gives a
+positive lower bound on \(a_Q-C(Q)\) outside the \(\epsilon\)-neighborhoods
+of intervals and unit-arm stars. Hence \eqref{eq:ordinary} leaves
+only boundedly many pieces outside these neighborhoods.
+
+\subsection{A length estimate near a star}\label{sec:linear}
+
+Let \(S_{p,r}\) denote the metric star with \(p\) arms, each of length
+\(r\). We first recover approximate arms in a tree from \(p\) points
+that are pairwise far apart. We then use these arms to relate the
+distance from \(S_{p,1}\) to the difference \(a-C(T)\).
+
+\begin{lemma}\label{lem:equal-balls}
+For \(p\ge2\), the least common radius of \(p-1\) balls covering a
+finite metric tree is half the largest possible minimum distance
+among \(p\) points of the tree.
+\end{lemma}
+\begin{proof}
+For fixed \(R\), the possible centers of a radius-\(R\) ball covering
+a given point form a subtree. In any finite family of subtrees, the
+minimum number of points meeting all members equals the maximum number
+of pairwise disjoint members. To see this, root the tree. Choose a
+member whose point nearest the root is deepest. This point belongs
+to every member meeting the chosen one. Keep the point, discard all
+the members it meets, and repeat.
+
+Two sets of possible centers are disjoint precisely when the points
+they must cover are more than \(2R\) apart. The preceding argument
+therefore proves the covering criterion for finite sets of points.
+Compactness of the space of \(p-1\) centers extends it to the entire
+tree. The maximum separation is attained by compactness as well.
+\end{proof}
+
+\begin{lemma}\label{lem:pack}
+Let \(p\ge3\) marked points in a metric tree \(T\) of length \(a\)
+have pairwise distances at least \(2R>0\). Put \(E=a-pR\). Then
+\(E\ge0\). If \(E<R\), the marks are precisely the leaves of their
+hull. Let \(l_i\) be the length of the terminal path from the \(i\)-th
+mark to the first branch point of the hull, and let \(b\) be the
+length of the central subtree left after these paths are removed.
+Then
+\[
+ \sum_i(R-l_i)_+\le E,\qquad
+ b+\sum_i(l_i-R)_+\le2E,\qquad d_{\rm GH}(T,S_{p,R})\le5E,
+\]
+where \(x_+=\max(x,0)\).
+\end{lemma}
+\begin{proof}
+Write \(a'\) for the length of the hull and \(E'=a'-pR\).
+The open radius-\(R\) balls about the marks are disjoint. In the hull
+each contains length at least \(R\) along a path to another mark.
+Thus \(E\ge E'\ge0\). Now assume \(E<R\). An internal mark would
+contribute length at least \(2R\) in two directions, giving
+\(E'\ge R\). Hence each mark is a leaf, and conversely each leaf
+of the hull is marked.
+
+If \(l_i<R\), the \(i\)-th ball contains length \(R-l_i\) along each
+of two directions beyond the first branch point, since each direction
+leads to another mark. Its contribution is at least
+\(R+(R-l_i)\). Summing gives \(N=\sum_i(R-l_i)_+\le E'\).
+The equality \(a'=b+\sum_i l_i\) then yields
+\(b+\sum_i(l_i-R)_+=E'+N\le2E'\). To compare \(T\) to \(S_{p,R}\),
+first prune to the hull, then contract its central subtree, and
+finally adjust the arms to length \(R\). These changes have
+Gromov--Hausdorff distances at most \(a-a'\), \(2E'\), and \(2E'\),
+respectively.
+\end{proof}
+
+\begin{corollary}\label{cor:star-arms}
+Fix \(p\ge3\) and put
+\(\epsilon=d_{\rm GH}(T,S_{p,1})+\bigl||T|-p\bigr|\).
+If \(\epsilon\) is sufficiently small, \(T\) consists of a connected
+central subtree and \(p\) rooted subtrees attached to it, called its
+\emph{limbs}. In limb \(i\) choose a longest path from the root, of
+length \(\ell_i\). The total length outside the \(p\) chosen paths,
+plus \(\max_i|\ell_i-1|\), is \(O_p(\epsilon)\). If all edges have
+length \(1/P\) and \(P\) is sufficiently large, the attachment points
+can be taken to be vertices at an additional error of \(O_p(1/P)\).
+\end{corollary}
+\begin{proof}
+Choose partners of the star tips in an optimal correspondence. Their
+pairwise distances are at least \(2R\) for \(R=1-\epsilon\), and
+\(E=|T|-pR\le(p+1)\epsilon\). By Lemma~\ref{lem:pack} their hull has
+central length at most \(2E\) and each terminal path has length
+\(R+O(E)\). At most \(E\) length lies outside the hull. Adjoin each
+branch outside the hull to the central subtree if it attaches there,
+and otherwise to the terminal path at which it attaches. In each
+resulting limb a longest path from the root is at least as long
+as the original terminal path, which gives the assertion. For
+attachment at vertices, first move each marked tip to a nearest
+vertex and decrease \(R\) by \(1/P\). The construction then uses
+whole edges.
+\end{proof}
+
+\begin{lemma}\label{lem:linear-star}
+Fix \(p\ge3\). Write \(a=|T|\), \(S_p=S_{p,1}\), and
+\(\Delta=d_{\rm GH}(T,S_p)+|a-p|\). For all sufficiently small
+\(\Delta\),
+\begin{equation}\label{eq:linear}
+                         a-C(T)\ge\frac{\Delta}{100000p^2}.
+\end{equation}
+\end{lemma}
+\begin{proof}
+Let \(R\) be the least radius of \(p-1\) equal balls covering \(T\).
+By Lemma~\ref{lem:equal-balls}, some \(p\)-tuple has minimum
+separation \(2R\). Put \(\epsilon=d_{\rm GH}(T,S_p)\). Transferring
+the star tips gives \(R\ge1-\epsilon\), while comparing diameters
+gives \(R\le1+\epsilon\). Hence
+\(0\le a-pR\le(p+1)\Delta<R\) for sufficiently small \(\Delta\).
+Put \(u=(a-p)_+\) and \(t=(1-R)_+\). Then
+\[
+ a-pR\le u+pt,\qquad |R-1|\le t+u/p,\qquad |a-p|\le u+pt.
+\]
+Lemma~\ref{lem:pack} bounds the distance from \(T\) to \(S_{p,R}\).
+Changing the arm length from \(R\) to one then gives
+\(\Delta\le(6p+1)(u+t)\).
+
+By Corollary~\ref{cor:stars-tail-law}, every sufficiently close
+tree admits tail parameter \(d=1/(1000p)\). If \(k<a\) balls of a
+common radius \(r<1\) cover \(T\), Lemma~\ref{lem:budget-bridges}
+gives, with \(v=d(1-r)/2\),
+\[
+                        a-C(T)\ge\frac{av(a-k)}{k+av}.
+\]
+The midpoint balls on the model arms transfer to \(p\) balls of
+radius less than \(3/5\). When \(u>0\), these balls give
+\(a-C(T)\ge du/6\). When \(t>0\), the \(p-1\) balls of radius \(R\)
+give \(a-C(T)\ge dt/6\), since \(a-(p-1)\ge1/2\).
+Combining these bounds with the estimate on \(\Delta\) proves
+\eqref{eq:linear}.
+\end{proof}
+
+\subsection{The total number of arms}\label{sec:armcount}
+
+Fix a sufficiently small \(\zeta>0\), with \(H\) as above. For each
+piece within \(\zeta\) of a unit-arm star in both \(d_{\rm GH}\) and
+length, choose such a star as its model. Among the remaining pieces,
+choose interval models whenever the same two bounds hold. Call the
+other pieces \emph{exceptional}. By \eqref{eq:ordinary} and
+Lemma~\ref{lem:nearly-sharp} there are \(O(1)\) exceptional pieces.
+All but \(O(1)\) marked pieces have star models, since their three
+tips exclude interval models. Each of those stars has at least
+\(H-1\) arms by its length. Write \(q\) for the number of star models,
+\(p_i\) for the number of arms of the \(i\)-th star, and
+\(p=\sum_{i=1}^q p_i\). We have
+\[
+        3\le p_i\le B_1=\lceil6H\rceil+2,\qquad
+        p\ge(\beta P-O(1))(H-1)\ge\alpha M
+\]
+for all sufficiently large \(M\).
+
+\begin{lemma}\label{lem:arm-total}
+Along the sequence of counterexamples we have \(p=M+O(1)\).
+The pieces without star models have total length \(O(M)\) in units
+of one edge, and their number is bounded.
+\end{lemma}
+\begin{proof}
+Choose \(\zeta\) small enough that \eqref{eq:linear} holds for all the
+arm counts \(3,\ldots,B_1\). Write \(\Delta_i\) for the sum of the
+distance and the absolute length difference between piece \(i\) and
+its star model in the normalized units. Summing \eqref{eq:linear} and
+using \eqref{eq:ordinary} gives \(\sum_i\Delta_i=O(1)\).
+Return to edges of length one. The combined error is now \(O(M)\),
+even if we change the model arm length from \(P\) to \(M\), since
+each of the \(O(M)\) arms gains exactly \(s\) units. Consequently
+the star pieces have total length at least \(pM-K_0M\) for a constant
+\(K_0\). Put \(m=M-p\). We have \(m\ge-K_0\), and the total length
+of the remaining pieces is at most \((m+K_0)M\).
+
+It remains to bound \(m\) above. A cover of model \(i\) gives a cover
+of its piece by increasing every radius by \(t_i\), where \(t_i\) is
+an integer at least twice the Gromov--Hausdorff error at unit edge
+length plus two. This follows by transferring the centers along a
+correspondence and moving them to vertices. We can take
+\[
+             \sum_i t_i\le K_2M,\qquad
+             \max_i t_i\le\alpha M/(20B_1)
+\]
+for some constant \(K_2\), by our choice of \(\zeta\).
+Index the stars so that \(t_1\le\cdots\le t_q\).
+Since \(q\ge\alpha M/B_1\), there is a constant \(W_0\) such that
+\(t_i\le W_0\) for \(i\le q/2\). For \(i>q/2\) we have \(2t_i<i\).
+
+Reserve the \(e\) largest radii for the exceptional pieces, where
+\(e=O(1)\). Indeed, a walk using every edge twice splits a tree of
+length at most \(6HM\) into \(O(H)\) walk segments of length at most
+\(M\). A ball centered at the midpoint of each segment covers it,
+with the largest available radii also allowing the center to be
+moved to a vertex.
+
+For the \(i\)-th star piece use radius \(M-e-i\). On its model place
+a ball of radius \(M-e-i-t_i\) at distance \(e+i+t_i\) from the
+center on one arm. It covers that arm, since \(2(e+i+t_i)\le M\)
+by \(q\le p/3\le(M+K_0)/3\) and the bound on \(t_i\). On each other
+arm it leaves a terminal segment of length \(2(e+i+t_i)\).
+After transfer, an auxiliary ball of radius at least \(e+i+2t_i\)
+suffices for that segment. Choose an integer \(L\ge e+2W_0+2\) and
+assign the radii \(L+1,\ldots,L+p-q\) to these arms in star order.
+The first auxiliary radius at star \(i\) is at least \(L+2i-1\),
+since each preceding star has at least two such arms. The bounds for
+the two halves of the list give \(L+2i-1\ge e+i+2t_i\). If
+\(m>L+e\), these auxiliary radii are all smaller than the \(q\)
+radii already assigned to the stars.
+
+We now use the radii between these two sets to cover the interval
+pieces. Before shifting by \(e\) and \(L\), the \(q\) radii \(M-i\)
+and the \(p-q\) radii \(1,\ldots,p-q\) have combined path capacity
+\[
+               2Mq-q^2+(p-q)^2+2(p-q)
+                 =pM-m(p-2q)+2(p-q).
+\]
+The shifts, the exceptional pieces, and setting aside the first
+\(L+1\) labels together change the capacity by \(O(M)\). Thus the
+remaining radii, at most \(m\) in number, have total capacity at
+least \(mM+m(p-2q)-O(M)\). Each is at least
+\(p-q\ge 2\alpha M/3\).
+
+There are at most \(2(m+K_0)/H\) interval pieces, since each has
+length at least \(HM/2\). Choose \(\zeta\) small enough from the
+outset that transferring a ball back from an interval loses at most
+\(\alpha M/100\) in usable path length, including rounding, and
+the error in the length of each model interval is at most \(M\).
+Cover consecutive segments on each interval with the remaining radii,
+decreasing them first by the transfer allowance. The last ball on
+each interval can leave at most \(2M\) of its capacity unused.
+Including this loss and the error in the interval lengths, the total
+capacity required is at most
+\[
+                       (m+K_0)M+6(m+K_0)M/H .
+\]
+The loss in transferring all the balls is at most \(\alpha mM/100\).
+Since \(p-2q\ge p/3\ge\alpha M/3\) and \(H\ge1000/\alpha\), the
+available capacity covers both quantities whenever \(m\) exceeds a
+fixed constant. That would give a cover in \(M\) rounds. Thus
+\(m=O(1)\). The length bound \((m+K_0)M\) now gives \(O(M)\) total
+length outside the star pieces. Each of these pieces has length at
+least \(HM/2\), so there are only boundedly many.
+\end{proof}
+
+Section~\ref{sec:integer} treats the remaining case. There are about
+as many arms as available radii, and the bounded integer \(p-M\) may
+have either sign.
+
+\section{Assigning integer radii to the star pieces}\label{sec:integer}
+
+By Section~\ref{sec:armcount}, a counterexample sequence has only
+boundedly many nonstar pieces. Its regular star pieces have
+$3\le p_i\le B$ arms, where $B=B_1$, and
+\[
+                         p=\sum_i p_i=M+O(1).
+\]
+The sum of their distance and length errors, measured with the original
+edges of length one, is $O(M)$.
+
+We assign the distinct radius labels $0,\ldots,M-1$ to covering balls.
+Each regular piece receives one \emph{main ball}. The remaining balls
+used on that piece are its \emph{auxiliary balls}. A main ball has
+\emph{rank} \(i\) when its assigned radius is \(M-i\).
+The small auxiliary radii determine how this assignment can begin.
+In particular, the ball of radius zero covers only one vertex.
+
+Write each regular piece as the union of a central subtree $C_i$ and
+$p_i$ rooted subtrees attached to it, which we call its \emph{limbs}.
+Choose integers $t_i\ge1$ satisfying the following conditions.
+\begin{itemize}
+\item The subtree $C_i$ has at most $t_i$ edges. Each limb has edge
+count and height between $M-t_i$ and $M+t_i$, and at most $t_i$ edges
+outside a deepest path from its root.
+\item We have $\sum_i t_i=O(M)$ and $t_i\le M/(1000B)$.
+\end{itemize}
+These conditions follow by applying Corollary~\ref{cor:star-arms} in
+units of $P=M-s$, with vertex attachment points. Returning to edges
+of length one gives $t_i=O_B(P\Delta_i+s+1)$. The sum bound follows
+from $\sum_i\Delta_i=O(1)$. The individual bound follows by choosing
+the initial tolerance sufficiently small. Other pieces may meet this
+piece at any of its vertices. Each original exceptional piece lies
+outside the chosen neighborhoods of all unit-arm stars at scale $P$.
+
+We first describe the covering constructions used below. Consider a
+piece with error parameter $t$ and a main ball of rank
+$i\le M/3+O(1)$. The minimum-height construction of
+Appendix~\ref{app:limbs} places its center at distance at most $i+t$
+from one attachment root and covers that whole limb. The ball also
+covers the central subtree and reaches at least $M-2i-2t$ into every
+other limb. The deepest-path estimate bounds the hull of the uncovered
+vertices of each such limb by $2i+5t$ edges. Thus one auxiliary ball
+of any radius at least $i+10t$ completes each remaining limb.
+Figure~\ref{fig:star} illustrates this construction for a star.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=.46]
+\coordinate (o) at (0,0);
+\draw[gray,very thick] (0,0)--(8,0) (0,0)--(-6.928,4) (0,0)--(-6.928,-4);
+\draw[line width=1.6pt] (-3.464,2)--(0,0)--(8,0) (0,0)--(-3.464,-2);
+\foreach \x/\y in {-6.928/4,-6.928/-4,8/0,-3.464/2,-3.464/-2} \fill[white,draw=black] (\x,\y) circle (2.8pt);
+\fill (0,0) circle (3pt) node[above right,font=\small]{hub};
+\fill (2,0) circle (4pt) node[below=4pt,font=\small]{first center};
+\node[below=4pt,font=\small] at (-5.3,-3.15) {\(4\)};
+\end{tikzpicture}
+\caption{A star with arms of length eight. A ball of radius six centered two edges along the right arm covers the thick segments. Each other arm has four vertices left, which one ball of radius two covers.}
+\label{fig:star}
+\end{figure}
+
+Choose a deepest tip in each limb. For any two limbs, the distance
+between their chosen tips is the sum of their heights and the distance
+between their roots. This is the diameter of their union with the
+joining path in the central subtree. Indeed, both heights are near $M$,
+whereas each individual limb has diameter at most $M+t$.
+
+If this tip distance is at most $2(M-i)$, a radius-$(M-i)$ ball
+centered at either middle vertex covers both whole limbs. Its center
+is at distance at most $2t+1$ from the central subtree, which it also
+covers. Each other limb can again be completed by one auxiliary ball
+of radius at least $i+10t$. We call this a \emph{two-limb main ball}
+at rank $i$.
+
+We shall also use a main ball together with one small auxiliary ball
+on two selected limbs. Fix $i$ and $r\ge0$. Suppose the two limbs and
+their joining path have at most $2(M-i)+2r+1$ edges.
+Lemma~\ref{lem:two-balls} covers this union with radii $M-i$ and $r$.
+Its second size condition, $3(M-i)+1$, holds for large $M$.
+If the diameter exceeds $2(M-i)$, the proof places the main center
+on a longest path at distance $M-i$ from one end. Otherwise a middle
+vertex suffices. In either case the center is within $i+3t+1$ of
+every attachment root, and its ball covers the central subtree.
+The same residual-hull estimate shows that an auxiliary radius
+at least $i+10t$ suffices for each remaining limb.
+
+At every fixed main-ball rank, these auxiliary requirements are less
+than $M/2$. We may therefore leave the auxiliary balls of any fixed
+number of pieces until the largest auxiliary labels are assigned.
+
+\subsection{Covering two limbs with one large ball}
+
+First allow a bounded number $e$ of large-radius balls for the
+exceptional pieces. Traversing every edge of each such piece twice
+gives such a cover with all required radii at most $M/2$.
+Pass to a subsequence on which $e$ and the integer
+\[
+                              a=p+e-M
+\]
+are fixed. We show that only boundedly many regular pieces admit a
+two-limb main ball at a sufficiently large fixed rank.
+
+Let $q$ be the number of regular pieces. Then $p/B\le q\le p/3$.
+Consider any list containing all but a fixed number of them, ordered
+by increasing $t_i$. The sum bound gives $10t_i\le W$ throughout
+the first half, for a constant $W$. In the second half, the position
+$j$ of a piece in the list satisfies $j>10t_i$ for large $M$,
+by the individual bound on $t_i$. We use these two estimates
+several times below.
+
+Choose fixed integers
+\[
+              U>|a|+e+W+10,\qquad D>U+|a|+W+10.
+\]
+Suppose at least $U+D$ pieces admit a two-limb main ball at rank
+$k_0=U+D$. Use the one-limb construction on $U$ pieces with
+$10t_i\le W$, at ranks $1,\ldots,U$. Choose $D$ distinct remaining
+eligible pieces and give them two-limb main balls at the next $D$
+ranks. Reserve the next $e$ large labels for the exceptions.
+Give the remaining regular pieces main balls in order of increasing
+error.
+
+This construction requires $p-q-D$ auxiliary balls. Leave the lowest
+$D-a$ radius labels unused and assign the next $p-q-D$ labels to
+the auxiliary balls. Their largest label is immediately below the
+$q+e$ labels reserved for the main balls and exceptions.
+
+First assign consecutive auxiliary labels to the initial $U$ pieces.
+Their requirements are at most $U+W$, and they use at least $2U$
+labels. Next treat the remaining pieces that use the one-limb
+construction, in their main-ball order. The first auxiliary label
+for the $j$th such piece is at least
+$D-a+2U+2(j-1)$, while its main ball has rank $U+D+e+j$.
+The difference is at least $U-a-e+j-2$. It is sufficient for both
+halves of the list by the bounds above.
+
+Finally assign the deferred auxiliary balls of the $D$ two-limb
+pieces the largest auxiliary labels. There are only boundedly many
+of these balls. Their labels exceed $M/2$, so all their requirements
+are met. This gives a cover using the prescribed $M$ radius labels.
+
+Consequently fewer than $U+D$ pieces admit a two-limb main ball
+at rank $k_0$ along the counterexample sequence. Enumerate these
+pieces and pass to subsequences so that their number is fixed and
+the largest possible rank of such a ball on each piece either
+remains bounded or tends to infinity. Add the latter pieces to
+the exceptional family. There is now a fixed $k_1$ such that no
+remaining regular piece admits a two-limb main ball at rank $k_1$.
+We next redefine $e$ and $a$ for this enlarged exceptional family.
+
+\subsection{The length of the exceptional pieces}
+
+The exceptional family still has bounded size. Choose integers
+$u_M\to\infty$ with $u_M=o(M)$, increasing slowly enough that each
+newly exceptional piece admits a two-limb main ball at rank $u_M$.
+For exception $j$, let $e_j$ be the minimum number of balls centered
+at vertices, all of radius $M-u_M$, needed to cover it. A traversal
+shows that these numbers are bounded, so we may fix them on a
+subsequence. These balls may be assigned large labels after any
+fixed number of regular main balls. Put $e=\sum_j e_j$ and pass
+to a subsequence on which $a=p+e-M$ is fixed, with $p$ now denoting
+the number of arms in the remaining regular pieces.
+
+If exception $j$ has $V_j$ edges, then
+\begin{equation}
+                         \liminf V_j/M\ge e_j.
+\label{eq:dn1}
+\end{equation}
+To see this, recall that the minimum number of vertices meeting a
+family of vertex subtrees equals the maximum number of pairwise
+disjoint subtrees in the family. Root the tree, choose the subtree
+with deepest nearest vertex to the root, and remove all subtrees
+containing that vertex. Repeating this procedure proves the equality.
+Apply it to the permissible-center balls for the vertices of the
+piece. It gives $e_j$ vertices at pairwise distances greater than
+$2(M-u_M)$. If $e_j\ge2$, their disjoint open metric balls of radius
+$M-u_M$ each contain that much length toward another chosen vertex.
+If $e_j=1$, the lower bound on the piece length suffices.
+
+In fact the limiting inequality in \eqref{eq:dn1} is strict.
+Pass to a subsequence on which all ratios $V_j/M$ converge, and
+suppose equality holds for one exception. The lower bound on its
+length implies $e_j\ge3$. Its normalized excess over
+$e_j(1-u_M/M)$ tends to zero. Lemma~\ref{lem:pack} therefore
+implies convergence in distance and length to the unit-arm
+$e_j$-star.
+
+An original exception lies outside a fixed neighborhood of every
+such star, also at scale $P=M-O(1)$, so it cannot have this limit.
+A newly exceptional piece had a star model with an integer number
+$b_j$ of arms and length within $M/4$ of $b_jM$ for large $M$.
+Equality would force $b_j=e_j$. Its two-limb main ball at rank
+$u_M$ covers the central subtree and two limbs. Every other limb
+has diameter at most
+$M+t_i<2(M-u_M)$ and hence is covered by one more ball of that
+same radius. This uses at most $b_j-1$ balls, contradicting the
+definition of $e_j$.
+
+Set $K=M-a$. For a regular piece with $p_i$ arms and $E_i$ edges,
+write
+\[
+                              z_i=E_i-p_iK.
+\]
+Since the piece has no two-limb main ball at rank $k_1$, its deepest
+tips are separated by at least $2(M-k_1)+1$. Disjoint metric
+interiors give $z_i\ge-B(k_1+|a|)$. The total edge count gives
+\begin{equation}
+                \sum_i z_i\le eM-\sum_jV_j+a(a-e)-1.
+\label{eq:dn2}
+\end{equation}
+If there is any exception, strictness in \eqref{eq:dn1} bounds the
+right side by $-\eta M$ for some fixed $\eta>0$. A positive fraction
+of the regular pieces must then have $z_i<0$.
+
+If there are no exceptions, \eqref{eq:dn2} gives
+$\sum_i z_i\le a^2-1$. The $z_i$ are integers with a common lower
+bound, and there are $\Theta(M)$ regular pieces. It follows that
+a positive fraction have $z_i\le0$. In either case, the sum bound
+on the errors allows us to retain a positive fraction satisfying
+$10t_i\le W'$ for some fixed $W'$.
+
+\subsection{Pieces at or below the average length}
+
+In a regular piece, replace each rooted limb by a path with the
+same integer number of edges, attached at the same vertex of the
+central subtree. Keep all edges of the central subtree. The
+distance between two tips in this replacement tree is the edge
+count of the two corresponding original limbs and their joining
+path.
+
+We call two limbs a \emph{short pair} if their tips in the
+replacement tree are at distance at most $2K-1$.
+If no short pair exists, the open radius-$K$ balls about its tips
+are disjoint and each contains length at least $K$.
+Thus $E_i\ge p_iK$.
+
+Equality forces the replacement tree to be a star with $p_i$ arms
+of $K$ edges. Indeed, each tip ball has length exactly $K$ and is
+a path to its inner endpoint. These paths exhaust the tree, and
+an inner endpoint can meet another path only at its inner endpoint.
+Connectedness therefore identifies all their inner endpoints.
+Any initial segment of the central subtree on an arm can be
+included in that arm. In the original piece the same vertex
+supports $p_i$ rooted limbs, each with exactly $K$ edges.
+We call such a piece \emph{homogeneous}.
+
+Equation~\eqref{eq:dn2} now gives the following alternatives, after
+passing to a subsequence. Either a positive fraction of the pieces
+have a short pair and bounded error, or a positive fraction are
+homogeneous and there are no exceptions. We construct the required
+cover in each case.
+
+\subsection{Starting with a short pair of limbs}
+
+Choose a sufficiently large fixed $N>|a|$ pieces with a short pair
+and bounded error, and assign their main balls ranks $1,\ldots,N$.
+For $1\le i\le a$, the main ball alone covers the short pair.
+Its union has at most $2K-1$ edges, and $M-i\ge K$, so a middle
+vertex is a suitable center.
+
+For each remaining $i\le N$, use the main ball and an auxiliary
+ball of radius $r=i-a-1\ge0$ on the short pair. The two-ball
+bound applies because
+\[
+                        2(M-i)+2r+1=2K-1.
+\]
+If $a<0$, the labels $0,\ldots,-a-1$ below this consecutive
+sequence of auxiliary labels remain unused.
+
+Assign the next $e$ large labels to the exceptional balls.
+Use the one-limb construction on all remaining regular pieces,
+ordered by increasing error. After the auxiliary balls just
+assigned to the short pairs, the next auxiliary label is $N-a$.
+Starting with this label, treat the $p_i-2$ other limbs of the
+first $N$ pieces, in order. Each preceding piece uses at least
+one such label. Thus the first label for piece $i$ is at least
+$N-a+i-1$, which meets its requirement $i+W'$ when $N$ is
+large enough.
+
+The first auxiliary label for the $j$th subsequent regular piece
+is at least $2N-a+2(j-1)$. Its main ball has rank $N+e+j$.
+Choose $N$ so that the difference exceeds $W$ throughout the
+first half of this list. In the second half, the additional term
+$j$ meets the error bound.
+
+The number of assigned labels is exact. If $a\ge0$, the first
+$a$ two-limb main balls each reduce the number of required
+auxiliary balls by one. If $a<0$, exactly $-a$ labels were left
+unused. The auxiliary labels therefore end immediately below
+the labels used for the main balls and exceptions. All pieces
+are covered.
+
+\subsection{Starting with pieces of equal limb size}
+
+There are now no exceptions, and $p=M+a$. In a homogeneous piece
+of rank $i$ with $M-i<K$, the minimum-height construction of
+Appendix~\ref{app:limbs} covers one whole limb. Each remaining
+limb needs an auxiliary radius at most
+\[
+                            K-(M-i)=i-a.
+\]
+If $i\le a$, a main ball centered at the common root covers the
+whole piece. We begin the assignment according to the sign of $a$.
+
+\paragraph{The case \(a>0\).}
+Cover an entire homogeneous piece at each of the first $a$ ranks.
+Relative to using one main ball and $p_i-1$ auxiliary balls on
+each piece, this removes
+\[
+                        D=\sum_{i\le a}(p_i-1)\ge2a
+\]
+auxiliary balls. Begin the auxiliary labels at $D-a$, leaving
+the lowest $D-a$ labels unused. At rank $a+1$, the required
+auxiliary radius is only one. Each subsequent homogeneous piece
+uses at least two consecutive auxiliary labels, while the next
+required radius increases by one.
+
+\paragraph{The case \(a=-d<0\).}
+Begin the consecutive auxiliary labels at $d$. On one limb of
+the first homogeneous piece, use radius $d$ together with radius
+zero. Its required radius is $d+1$, and the one-vertex repair
+in Appendix~\ref{app:limbs} applies because $d\ge1$.
+The other auxiliary labels of this piece begin at $d+1$.
+Consecutive labels then suffice for every later homogeneous piece.
+Only $1,\ldots,d-1$ are left unused. The one additional ball
+and these $d-1$ unused labels account for the difference $M-p=d$.
+
+\paragraph{The case \(a=0\).}
+Since $\sum_iE_i\le M^2-1$, some piece has $E_i<p_iM$.
+Give its main ball rank one.
+If it admits a two-limb main ball of radius $M-1$, use this
+placement and leave its other auxiliary balls until the largest
+auxiliary labels are assigned.
+
+In this case take a homogeneous piece at rank two. Its required auxiliary
+radius is two. Use radii one and zero together on one limb,
+and radius two on the next limb. The two-limb main ball at rank
+one saved one ball, which permits the additional radius-zero
+repair. At rank three the next auxiliary label is at least three.
+
+It remains to consider the case when the first piece has no
+two-limb main ball of radius $M-1$. Its deepest tips are then
+at pairwise distances at least $2M-1$. Their vertex balls of
+radius $M-1$ are disjoint. Each contains at least $M$ vertices,
+as seen by following a path toward another tip. The piece itself
+has at most $p_iM$ vertices.
+
+Equality therefore holds. Each of these balls is a path on $M$
+vertices, and they partition the piece. An edge leaving one of
+the paths must be incident with its endpoint at distance $M-1$
+from its tip. These endpoints form a tree on $p_i$ vertices.
+Place the first main ball at any one of them. For $M>B+1$,
+this ball covers that entire central tree, its own arm, and all
+but the last $d_j$ vertices of each other arm, where $d_j$ is
+the distance between the two attachment endpoints.
+
+Order the other endpoints by increasing distance. Then
+$d_j\le j$ for $1\le j<p_i$, since a path of length $d_j$
+contains an endpoint at every intermediate distance. A ball of
+radius $j-1$ covers the remaining tail, because $2j-1\ge j$.
+This uses the consecutive auxiliary labels $0,\ldots,p_i-2$.
+At homogeneous rank two, the next auxiliary label is at least two.
+
+In all three cases, continue with homogeneous pieces until a
+sufficiently large fixed number $N$ of initial ranks has been
+assigned. Each additional piece uses at least two consecutive
+auxiliary labels, while the rank increases by one.
+Choose $N$ so that the next auxiliary label exceeds the next
+rank by at least $W+3$.
+
+Treat the other regular pieces by the one-limb construction,
+in order of increasing error. The difference between the first
+auxiliary label and the rank increases by at least one per piece.
+The estimates for the two halves of the ordered list therefore
+apply. If the first piece used a two-limb main ball, assign its
+deferred auxiliary balls the last bounded number of auxiliary
+labels, all greater than $M/2$. The reductions in the number
+of balls, the unused labels, and the radius-zero repairs described
+above make the auxiliary labels end immediately below the main
+labels. We obtain a cover using the prescribed $M$ radii.
+
+The two alternatives both contradict the assumed counterexample
+sequence. This proves Proposition~\ref{thm:denseexact}.
+\hfill\(\square\)
+
+\clearpage\appendix
+
+\section{Covering bounds for branched metric trees}\label{sec:classification}
+
+Throughout this section the maximum permitted radius is one. We use the
+random covers and radius measures defined in Section~\ref{sec:prelim}.
+A \emph{uniform coefficient} $c$ means that the radius measure is bounded
+by $c\,dr$ on $[0,1]$. The ordinary covering theorem gives coefficient
+$a$ for a metric tree of length $a\ge2$. We determine when this bound
+can be improved and when the number of large radii can be reduced.
+
+A \emph{unit-arm star} is formed by joining intervals of length one at a
+common endpoint. The star with two arms is an interval of length two.
+As in Section~\ref{sec:prelim}, $N$ denotes the number of balls in a
+random cover, and $H(t)$ counts those with radius strictly greater than $t$.
+
+\begin{theorem}\label{thm:classification}
+Let $T$ be a finite metric tree of length $a\ge2$.
+\begin{enumerate}
+\item If $T$ is not a path, there is a random finite cover, with all radii
+in $[0,1]$, and a number $d>0$ such that
+\begin{equation}\label{eq:classification-tail}
+ \mathbb E N\le a,\qquad
+ \mathbb E H(t)\le a(1-t)-da\min\{t,1-t\}
+ \quad(0\le t\le1).
+\end{equation}
+\item The tree has a random finite cover with uniform coefficient strictly
+less than $a$, unless it is a path or a unit-arm star.
+\item For a path or a unit-arm star, the smallest possible uniform
+coefficient is exactly $a$.
+\end{enumerate}
+The positive constants in the first two conclusions may depend on $T$.
+\end{theorem}
+
+The proof has three steps. We first relate improvements in the uniform
+coefficient to improvements in the tail bound \eqref{eq:classification-tail}.
+We then prove the result for tripods. Finally, decompositions into two
+or three subtrees allow induction on the number of leaves.
+
+\subsection{From radius-measure savings to improved covers}
+
+The following lemma uses the integral covering criterion from
+Section~\ref{sec:prelim}. Its second assertion converts any positive
+reduction in the radius measure away from zero into a smaller uniform
+coefficient. Its third assertion combines a tail improvement with a
+deterministic cover.
+
+\begin{lemma}\label{lem:budget-bridges}
+Let $T$ have length $a\ge2$.
+\begin{enumerate}
+\item A uniform coefficient at most $a(1-u)$, where $0<u<1$, implies
+\eqref{eq:classification-tail} with $d=u$.
+\item Suppose a fractional ball cover has radius measure
+$\beta\le a\,dr$, and
+\[
+ (a\,dr-\beta)([s,1])\ge\delta>0
+\]
+for some $s>0$. If $T$ is covered by at most $k$ balls of radius $s$, then
+it has a random finite cover with uniform coefficient at most
+\[
+ \frac{a}{1+\delta/k}.
+\]
+Here $k$ may be a real upper bound on the number of balls.
+\item Suppose \eqref{eq:classification-tail} holds with $0<d\le1$,
+and $T$ is covered by at most $k<a$ balls of radius $R<1$. Set
+\begin{equation}\label{eq:cheap-cover-value}
+ c=\frac{d(1-R)}2,\qquad
+ v=\frac{c(a/k-1)}{1+c}.
+\end{equation}
+Then $T$ has a uniform coefficient at most $a/(1+v)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For the first assertion,
+\[
+ a(1-u)(1-t)\le a(1-t)-au\min\{t,1-t\}.
+\]
+The expected-count bound follows by taking the whole radius interval.
+
+For the second assertion, every probability demand $\sigma$ satisfies
+$m_\sigma(r)\ge1/k$ for $r\ge s$. Fractional coverage and integration give
+\[
+ 1\le\int m_\sigma\,d\beta
+       \le aF_\sigma-\frac{\delta}{k}.
+\]
+The integral covering criterion gives the stated uniform coefficient
+and a corresponding random finite cover.
+
+For the last assertion, the count and tail bounds imply that integration
+against every nonnegative nondecreasing function is bounded by integration
+against the measure with density $a(1+d)$ below $1/2$ and $a(1-d)$ above
+$1/2$. Applying this to $m_\sigma$ yields
+\begin{equation}\label{eq:classification-dual-skew}
+ F_\sigma-\frac1a\ge dG_\sigma.
+\end{equation}
+To justify this comparison, first write a nondecreasing step function as
+a nonnegative constant plus a positive linear combination of indicators
+of upper intervals. The count and tail bounds apply to each term.
+Monotone approximation then gives the comparison for every nonnegative
+nondecreasing function.
+
+Write $F=F_\sigma$, $G=G_\sigma$, and $h=m_\sigma(1/2)$. Monotonicity gives
+\[
+ \int_0^1|m_\sigma(r)-h|\,dr=G,
+ \qquad |F-h|\le G.
+\]
+Consequently $\int_0^1|m_\sigma-F|\le2G$. The fixed cover gives
+$m_\sigma(R)\ge1/k$, so
+\[
+ (1-R)(1/k-F)_+\le2G.
+\]
+Together with \eqref{eq:classification-dual-skew}, this implies
+\[
+ F\ge\frac1a+\frac{c}{1+c}\left(\frac1k-\frac1a\right)
+       =\frac{1+v}{a}.
+\]
+When $F\ge1/k$ the same inequality is immediate. The integral covering
+criterion completes the proof.
+\end{proof}
+
+\begin{lemma}\label{lem:compact-uniform-gain}
+If $T$ has length $a\ge2$ and radius $\rho<1$, then it has uniform
+coefficient at most
+\begin{equation}\label{eq:compact-uniform-coefficient}
+ c=\frac1{1-\rho+\rho^2/a}<a.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Choose between the ordinary random cover with maximum radius $\rho$
+and a single ball centered at a center of $T$, with radius uniform on
+$[\rho,1]$. Give these choices probabilities
+$c\rho^2/a$ and $c(1-\rho)$, respectively. They sum to one, and each part of
+the radius interval has density at most $c$. Finally,
+\[
+ a(1-\rho)+\rho^2\ge2(1-\rho)+\rho^2
+                         =1+(1-\rho)^2>1.
+\]
+\end{proof}
+
+\begin{lemma}\label{lem:cheap-cover-rigidity}
+Let $T$ be a metric tree of length $a\ge2$. Unless it is a unit-arm
+star, it is covered by $k<a$ balls of a common
+radius $R<1$.
+\end{lemma}
+
+\begin{proof}
+Put \(p=\lceil a\rceil\), so \(k=p-1<a\). If these \(k\) balls
+require radius at least one, Lemma~\ref{lem:equal-balls} gives
+\(p\) points at pairwise distances at least two. For \(p\ge3\),
+Lemma~\ref{lem:pack} gives \(a\ge p\). Since \(a\le p\), equality
+holds and the same lemma gives \(d_{\rm GH}(T,S_{p,1})=0\).
+For \(p=2\), a path between the two points already uses all the
+length \(a=2\) and is the two-arm unit star.
+\end{proof}
+
+\subsection{A strict improvement for tripods}
+
+In this appendix a metric \emph{tripod} consists of three paths of possibly unequal lengths joined at one common endpoint,
+called its hub.
+
+\begin{lemma}\label{lem:tripod-gain}
+Let a tripod have arm lengths $A\ge B\ge C>0$, with $B+C\ge2$.
+Unless $A=B=C=1$, it has a random finite cover with uniform
+coefficient strictly less than its length.
+\end{lemma}
+
+\begin{proof}
+We first construct a random partition of an interval of length $L>2r$
+into subintervals. Each subinterval will be covered by a ball whose
+radius is half its length. Put $m=\lceil L/r\rceil-1$ and $s=L/m-r$. Then $m\ge2$ and
+$0<s\le r/2$. There are $m$ random variables, each uniform on $[s,r]$,
+whose sum is always $L/2$. For even $m$, use independent pairs
+$(U,s+r-U)$. For odd $m$, use such pairs together with one triple obtained from a
+random permutation of
+\[
+             (V,V+1/2,1-2V),\qquad V\sim U[0,1/2],
+\]
+followed by the affine change from $[0,1]$ to $[s,r]$.
+The three marginals before the change are uniform on $[0,1]$.
+Intervals whose lengths are twice these variables tile the interval.
+
+Use this tiling with probability $1-(s/r)^2$, and otherwise repeat
+the construction with maximum radius $s$. At each repetition the maximum radius falls by at least a factor of
+two. The procedure therefore terminates almost surely.
+The density contributed on $[s,r]$ is
+\[
+       \bigl(1-(s/r)^2\bigr)\frac{m}{r-s}=\frac{L}{r^2}.
+\]
+Starting with maximum radius one, the probability of reaching a later
+maximum radius $r_j$ is $r_j^2$, by multiplication of the preceding
+repetition probabilities. The resulting finite tiling law
+therefore has exact radius measure $L\,dr$ on $[0,1]$.
+It has positive probability of using only arbitrarily small radii.
+
+We order the subintervals so that each internal cut has probability zero
+of occurring at any prescribed point. For even
+$m$, put the first members of all pairs before their second members.
+Every proper prefix then contains an independent uniform summand.
+For odd $m$, put one member of the triple first and its other two
+members last. A proper prefix contains either one or two members of
+that triple, independently of the pairs. Their sum has no atoms.
+For an interval of length exactly two, use the pair $(U,1-U)$,
+where $U$ is uniform on $[0,1]$.
+
+Apply these laws to the three paths formed by pairs of arms.
+In each path the hub is an interior point. Conditional on selecting the first tiling rather than repeating at a
+smaller radius, the hub is almost surely not a cut. Thus there are
+$\delta,\varepsilon>0$ such that, in each of the three laws, a single
+tile covers the $\delta$-neighborhood of the hub along its path with
+probability at least $\varepsilon$. As a ball in the tripod, that
+tile covers the same neighborhood in all three directions.
+
+Take half the sum of the three expected measures on balls. Every
+point has coverage at least one from the two pair paths containing
+its arm, and the third path supplies additional coverage at least
+$\varepsilon/2$ throughout the hub neighborhood. The radius measure
+is exactly $(A+B+C)\,dr$.
+
+The longest pair path has length $A+B>2$, since equality would force
+$A=B=C=1$ under the hypothesis $B+C\ge2$. In its law, with positive probability every radius
+is at most $\delta/4$. On that event select a tile containing the
+hub. Its whole ball in the tripod lies within distance $\delta/2$
+of the hub. A sufficiently small positive multiple of the expected
+measure of these selected balls can therefore be deleted while
+retaining fractional coverage everywhere. The resulting radius
+measure is dominated by $(A+B+C)\,dr$ and has a nonzero deficit.
+All selected radii are positive, so some positive deficit lies above
+a threshold $s_0>0$. A finite number of radius-$s_0$ balls covers
+the tripod. The second assertion of
+Lemma~\ref{lem:budget-bridges}, using the arbitrary-budget theorem
+of Wu and Lu~\cite[Theorem~4.7]{WL}, now gives the strict
+uniform improvement.
+\end{proof}
+
+\subsection{Tree decompositions and changes of scale}
+
+For a nontrivial metric tree of length $a$, define
+\[
+ \lambda(T)=
+ \min_{T=T_1\cup T_2,\ T_1\cap T_2=\{v\}}
+                         \max\{|T_1|,|T_2|\},
+\]
+where both parts are connected and nontrivial. The minimum is attained,
+and $a/2\le\lambda(T)\le2a/3$. We use the optimal-split facts of
+Norin and Turcotte~\cite{NT} in the forms stated by Wu and
+Lu~\cite[Lemma~3.4 and Proposition~3.10]{WL}. In particular, if
+$\lambda(T)>a/2$, there are three nontrivial connected parts meeting
+only at one point, whose pairwise unions have length at least
+$\lambda(T)$ and fewer leaves than $T$.
+
+The next lemma transfers a strict improvement at a smaller maximum
+radius to one at maximum radius one. Here $T/s$ denotes the same tree
+with every edge length divided by $s$.
+
+\begin{lemma}\label{lem:positive-scale-replacement}
+Suppose $T$ has length $a>2$, radius at least one, and $\lambda(T)<2$.
+There is a nonempty finite list of positive scales
+$s_j\le\lambda(T)/2<1$, with positive weights $w_j$, and a
+nonnegative measure $\eta$ on balls of radii at most one, such that
+\[
+ \int\mathbf1_{\{x\in B\}}\,d\eta(B)+\sum_jw_j\ge1
+       \quad(x\in T),\qquad
+ \pi_*\eta+\sum_jw_j\frac{a}{s_j^2}
+                 \mathbf1_{[0,s_j]}(r)\,dr\le a\,dr.
+\]
+Here $\pi_*\eta$ records only the radii of the balls in $\eta$.
+The first inequality ensures coverage after adding covers with weights
+$w_j$. The second ensures that their combined radius measure is
+bounded by $a\,dr$.
+If, for any one of these scales, $T/s_j$ has uniform coefficient
+strictly less than $a/s_j$, then $T$ has uniform coefficient
+strictly less than $a$.
+\end{lemma}
+
+\begin{proof}
+The displayed inequalities follow from the replacement construction of
+Wu and Lu~\cite[Definition~3.1 and Proposition~3.7]{WL}, applied at
+maximum radius one. We check that at least one positive term occurs
+in the case used here. Their local two-ball lemma
+\cite[Lemma~3.6]{WL} gives
+\[
+ A=a/4+u,\qquad B=a/4-3u,\qquad S=A+B,
+ \qquad 0\le u\le\min\{\lambda(T)/2-a/4,a/12\}.
+\]
+One radius-$S$ ball covers $T$, so $S\ge1$, while
+$A\le\lambda(T)/2<1$. In the first case of the proof of their
+Proposition~3.7, the possible positive scales are $C=S-1$ and
+$A$. If $C>0$, its weight is positive. If $C=0$, then
+$u=(a-2)/4>0$, so the weight at $A$ is positive instead.
+This also proves the stated bounds on all scales.
+
+For each scale $s_j$, use the ordinary random cover at that scale,
+except at a scale where a strict improvement is available. Their weighted
+sum with $\eta$ is a fractional cover. Its radius measure is
+dominated by $a\,dr$ and has a positive deficit on a positive-length
+subinterval of $(0,s_j]$. A finite cover by balls of any fixed
+positive radius exists. The second assertion of
+Lemma~\ref{lem:budget-bridges} therefore yields a uniform
+coefficient strictly below $a$.
+\end{proof}
+
+We also record how improvements combine under a split. Two connected
+parts of lengths $a_1,a_2\ge2$ meeting at one point can be covered
+independently. A random cover with tail parameter $d_i>0$ on one part and the ordinary
+random cover on the other give tail parameter
+\begin{equation}\label{eq:two-piece-recorded-value}
+                    d=\frac{a_i d_i}{a_1+a_2}.
+\end{equation}
+For three connected parts meeting only at one point, take half the
+sum of the fractional covers of their pairwise unions. Each part
+occurs twice, so this is a fractional cover of the whole tree.
+If all three pairwise lengths are at least two, and a union of
+length $a_i$ has tail parameter $d_i$, while the other unions use
+ordinary random covers, the resulting parameter is
+\begin{equation}\label{eq:three-piece-recorded-value}
+                         d=\frac{a_i d_i}{2a},
+\end{equation}
+where $a$ is the total length. Wu and Lu's rounding theorem
+\cite[Corollary~2.19]{WL} converts this into a random finite cover
+without increasing its radius measure. Thus both formulas give
+the required count and tail bounds.
+
+\begin{proposition}\label{prop:all-tripods}
+Every tripod of length at least two has a uniform coefficient strictly
+less than its length, except the unit-arm tripod. The unit-arm tripod
+satisfies \eqref{eq:classification-tail} with $d=1/6$.
+\end{proposition}
+
+\begin{proof}
+Write the arms as $A\ge B\ge C>0$, and their total as $a$. If the radius
+is less than one, apply Lemma~\ref{lem:compact-uniform-gain}. If
+$B+C\ge2$ and the tripod is not the unit-arm tripod, apply
+Lemma~\ref{lem:tripod-gain}.
+
+Suppose $B+C<2$ and $a\ge4$. Cut a terminal interval of length $a-2$
+from the longest arm. It has length at least two. The remainder is the
+tripod with arms $2-B-C,B,C$, of length two and radius less than one.
+Its strict uniform improvement, together with the ordinary random cover on the
+removed interval, gives the desired improvement.
+
+The only remaining case has $B+C<2$, $2<a<4$, and radius at least one.
+Here
+\[
+ \lambda(T)=\max\{a/2,B+C\}<2.
+\]
+To see this, when $A\ge a/2$ one can split the longest arm to obtain equal
+parts. Otherwise splitting off the longest arm at the hub gives largest
+part $B+C$, and every cut has a part of at least that length.
+Apply Lemma~\ref{lem:positive-scale-replacement}. At least one positive
+scale $s\le\lambda(T)/2$ occurs. If $B+C\ge2s$, the rescaled
+tripod satisfies the hypotheses of Lemma~\ref{lem:tripod-gain}, unless
+its arms are all one. That exception would give original radius $s<1$,
+which has already been excluded. If $B+C<2s$, then $2s\le\lambda(T)$
+forces $\lambda(T)=a/2$, so $a\ge4s$. The preceding terminal-interval
+argument applies at scale $s$. Thus the rescaled tree has a strict uniform improvement, which the
+replacement lemma transfers to maximum radius one.
+
+For the unit-arm tripod, use the unit-star construction in the next
+proof, with three arms.
+\end{proof}
+
+\subsection{Induction on the number of leaves}
+
+\begin{proof}[Proof of Theorem~\ref{thm:classification}]
+For a unit-arm star with $p\ge3$ arms, choose $U$ uniformly on $[0,2/5]$.
+Place a ball of radius $1-U$ at distance $U$ from the hub on one arm, and
+place one ball of radius $U$ on the remaining terminal interval of each
+other arm. This is a cover with $p$ balls. Its expected tail is
+\[
+ \mathbb E H(t)=
+ \begin{cases}
+ p-\frac52(p-1)t,&0\le t\le2/5,\\
+ 1,&2/5\le t\le3/5,\\
+ \frac52(1-t),&3/5\le t\le1.
+ \end{cases}
+\]
+On each displayed interval it is at most
+$p(1-t)-(p/6)\min\{t,1-t\}$. Thus these stars satisfy the first
+conclusion. Proposition~\ref{prop:all-tripods} establishes the complete
+three-leaf case.
+
+Induct on the number $m\ge4$ of leaves. We assume the tail conclusion for
+all trees that are not paths and have fewer than $m$ leaves, whenever
+their length is at least twice the maximum permitted radius. Rescaling lets us use this assumption with
+maximum radius one.
+
+\paragraph{The case $\lambda(T)\ge2$.}
+A split is balanced if its two parts have equal length. If the optimal
+split is not balanced, use the three-part decomposition above. Its pairwise
+unions have length at least two and fewer than $m$ leaves. At least one
+union is not a path. Otherwise every part would be an arm ending at the
+common point, and $T$ would be a tripod. Apply induction
+to one union that is not a path and use ordinary random covers on the
+other two. Equation
+\eqref{eq:three-piece-recorded-value} gives a positive parameter for $T$.
+
+Now consider a balanced split, whose parts have length $a/2\ge2$. If
+both parts have fewer than $m$ leaves and one is not a path, induction
+and \eqref{eq:two-piece-recorded-value} apply. If both are paths, then,
+because $m\ge4$, their union is a four-arm star. Each arm has length at
+most $a/2$. Group the two shortest arms together and keep the other two
+separate. Each group has length at most $a/2$, so each pairwise union
+has length at least $a/2\ge2$. Two unions are tripods and the
+third is a path. The three-part argument applies again.
+
+It remains possible that a part of the balanced split retains all $m$
+leaves. A connected part can gain only the splitting point as a new
+leaf. Therefore the omitted part contains exactly one original leaf
+and is a terminal path. Follow that path to the first branch vertex.
+Let $A$ be the length of this full terminal chain and $B=a-A$ the length
+of the remaining tree. Then $A\ge a/2\ge2$. If $B\ge2$, the remaining
+tree has $m-1\ge3$ leaves, so induction applies after splitting at the
+branch vertex. If $B<2$, remove a terminal interval of length $a-2$.
+Its length is at least two, and the remainder has length two, retains
+the branching, and has a positive terminal chain of length $2-B$.
+A tree of length two that is not a path has diameter less than two,
+since equality would place all its length on a single path. Lemma~\ref{lem:compact-uniform-gain}
+therefore supplies a strict uniform improvement on the remainder.
+Combining it with the interval law completes this case.
+
+This proves the tail conclusion for all $m$-leaf trees with
+$\lambda(T)\ge2$. By
+Lemmas~\ref{lem:cheap-cover-rigidity} and~\ref{lem:budget-bridges}, such a
+tree also has strict uniform improvement unless it is a unit-arm star.
+
+\paragraph{The case $\lambda(T)<2$.}
+If its radius is less than one, use
+Lemma~\ref{lem:compact-uniform-gain}. Otherwise $a>2$, and
+Lemma~\ref{lem:positive-scale-replacement} supplies a positive scale
+$s\le\lambda(T)/2<1$. The same tree divided by $s$ satisfies
+$\lambda(T/s)\ge2$, so the preceding case applies at the same leaf count. This rescaled
+tree is not a unit-arm star, since that would
+give original radius $s<1$. It therefore has strict uniform improvement.
+The replacement lemma transfers that improvement to the original
+scale, and Lemma~\ref{lem:budget-bridges} gives the tail conclusion.
+The rescaling uses the case $\lambda(T/s)\ge2$ already proved at the
+same leaf count. All inductive applications within that case concern
+trees with fewer leaves.
+
+\paragraph{Equality in the uniform bound.}
+The first conclusion is now established. Lemmas~\ref{lem:cheap-cover-rigidity}
+and~\ref{lem:budget-bridges} give the second. To prove the last conclusion, an interval of length $a$
+requires total radius at least $a/2$ in every cover. A radius measure
+at most $c\,dr$ has expected total radius at most $c/2$, so $c\ge a$.
+For a unit-arm $p$-star, a ball of radius strictly less than one covers
+at most one leaf. A uniform radius measure has no atom at one. Hence
+the expected count is at least $p=a$, again giving $c\ge a$.
+The ordinary uniform theorem gives equality in both cases.
+\end{proof}
+
+\section{Stability near unit-arm stars}\label{sec:stars}
+
+We prove that the tail improvement for a unit-arm star persists in a
+neighborhood of that star. The neighborhood controls both distances and
+total length. Closeness in Gromov--Hausdorff distance means that every
+point of either tree can be paired with points of the other so that all
+corresponding pair distances differ by a small amount. The estimate holds for every probability measure on the
+tree, including measures supported on many short branches near a tip.
+
+We use \(m_\sigma(r)\), the greatest mass contained in a radius-\(r\)
+ball, and the integrals \(F_\sigma,G_\sigma\) from
+Section~\ref{sec:prelim}. We omit the subscript when the measure is
+fixed. The maximum ball mass is attained. Indeed, along a convergent
+sequence of centers, the limiting ball enlarged by any positive amount
+eventually contains the other balls. Let the enlargement decrease to
+zero. The ordinary covering bound gives
+\begin{equation}\label{eq:stars-ordinary}
+                    F_\sigma\ge 1/a\qquad(a=|T|\ge2).
+\end{equation}
+
+\begin{theorem}\label{thm:star-stability}
+For each \(p\ge3\), put \(d_p=1/(1000p)\). If a finite metric tree
+\(T\) is sufficiently close to \(S_{p,1}\) in Gromov--Hausdorff
+distance and in total length, then every probability measure \(\sigma\)
+on \(T\) satisfies
+\begin{equation}\label{eq:stars-main}
+                       F_\sigma-1/a\ge d_pG_\sigma .
+\end{equation}
+\end{theorem}
+
+We first prove a stronger estimate for equal masses supported in small
+terminal subtrees near the tips. At intermediate radii the greatest
+mass in one ball is then exactly \(1/p\), so only radii near zero and
+one contribute to the difference from this constant. We subsequently
+reduce an arbitrary measure to this case. The change of measure is
+estimated only near the two ends of the radius interval, while the
+original measure is retained in the middle.
+
+\subsection{Equal masses in small terminal subtrees}
+
+Call a compact subtree $C$ \emph{terminal with root $o$} if it meets the
+rest of the tree only at $o$.  Equivalently, every path from a point of
+$C\setminus\{o\}$ to a point outside $C$ passes through $o$.  Its height
+is $\max_{y\in C}d(o,y)$.
+
+The following estimate concerns the mass missed by a short interval on
+the nonnegative real line. We will apply it to first visit times in a
+walk through a terminal subtree.
+
+\begin{lemma}\label{lem:stars-line}
+Let $\tau$ be a nonnegative random variable with finite mean, and let
+$c(r)$ be the supremum of the probabilities of intervals of length $2r$.
+For every $B\ge0$,
+\begin{equation}\label{eq:stars-line}
+ \int_0^\infty(1-c(r))\,dr
+ \le \frac{33}{80}B+\frac{15}{8}\mathbb E(\tau-B)_+.
+\end{equation}
+\end{lemma}
+\begin{proof}
+The interval $[0,2r]$ gives
+\[
+ \int_0^\infty(1-c(r))\,dr\le\frac12\mathbb E\tau,
+\]
+which proves the assertion when $B=0$.  Suppose $B>0$, put
+$A=11B/10$, and write $q=\Pr(\tau>A)$.  One of the two halves of
+$[0,A]$ has probability at least $(1-q)/2$.  For
+$A/4\le r\le A/2$, that half fits in an interval of length $2r$.
+For $r\ge A/2$ we again use $[0,2r]$.  Consequently
+\[
+ \int_0^\infty(1-c(r))\,dr
+ \le\frac A4+\frac{A(1+q)}8
+                 +\frac12\mathbb E(\tau-A)_+.
+\]
+Since $q\le10\mathbb E(\tau-B)_+/B$, the constant term is
+$3A/8=33B/80$, and the coefficient of
+$\mathbb E(\tau-B)_+$ is at most $11/8+1/2=15/8$.
+\end{proof}
+
+\begin{lemma}\label{lem:stars-terminal}
+Let $p\ge3$ and let $T$ have length $a$ with $|a-p|\le1/1000$.
+Suppose $C_1,\ldots,C_p$ are pairwise disjoint nonempty compact
+terminal subtrees, rooted at $o_1,\ldots,o_p$, of height at most
+$\eta\le1/(16p)$, where $\eta>0$. If
+\[
+ d(C_i,C_j)\ge2-2\eta\quad(i\ne j),\qquad
+ \sigma(C_i)=1/p,\qquad \sigma\Bigl(\bigcup_iC_i\Bigr)=1,
+\]
+then
+\begin{equation}\label{eq:stars-terminal-conclusion}
+                 F_\sigma-\frac1a\ge\frac{G_\sigma}{500p}.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+The proof compares the loss at small radii with the gain at large radii.
+We obtain two estimates for these quantities and then combine them.
+
+\paragraph{Geometry and the two integrals.}
+Put $P_i=p\sigma|_{C_i}$, the probability measure obtained by normalizing
+the mass on $C_i$. Choose $v_i\in C_i$ farthest from $o_i$,
+and write
+\[
+ H_i=d(o_i,v_i),\qquad s_i(y)=H_i-d(o_i,y),\qquad
+ E_i=|C_i|-H_i.
+\]
+Thus $s_i\ge0$, and $E_i$ is the length outside the path $[o_i,v_i]$.
+Let $H$ be the subtree spanned by the $v_i$, of length $L_H$.
+A closed walk traversing every edge of $H$ twice orders these points
+cyclically so that
+\begin{equation}\label{eq:stars-cycle}
+ d_i=d(v_i,v_{i+1}),\qquad \sum_i d_i\le2L_H.
+\end{equation}
+The off-path edges in the terminal subtrees lie outside $H$, giving
+\begin{equation}\label{eq:stars-off-path-length}
+                         \sum_iE_i\le a-L_H.
+\end{equation}
+
+Write $m=m_\sigma$. For $\eta\le r<1-\eta$, one ball covers one whole
+$C_i$ and no ball meets two of them, so $m(r)=1/p$. Define
+\[
+ b=\int_0^{1/2}(1/p-m(r))\,dr,\qquad
+ g=\int_{1/2}^1(m(r)-1/p)\,dr.
+\]
+Both are nonnegative, and
+\begin{equation}\label{eq:stars-bg}
+                         F=1/p+g-b,\qquad G=g+b.
+\end{equation}
+Both integrands vanish outside the two endpoint intervals of width
+$\eta$. We first estimate $g$ by combining mass from two or three
+terminal subtrees.
+
+\paragraph{The gain from simultaneous coverage.}
+For each of the $2p$ directed consecutive pairs in the cyclic order put
+\[
+ \alpha_{ij}(r)=P_i\{s_i\ge d(v_i,v_j)-2r\},\qquad
+ \psi(r)=pm(r)-1.
+\]
+For $1-\eta\le r\le1$, a radius-$r$ ball can cover this fraction
+of $P_i$ together with all of $C_j$. To check simultaneous coverage,
+let $K=T\setminus\bigcup_i(C_i\setminus\{o_i\})$. For $0<z\le1$,
+let $q_i(z)$ be the least number $q$ for which
+$P_i\{y\in C_i:d(o_i,y)\le q\}\ge z$. The permissible centers in $K$ form the subtrees
+\[
+ Q_i(z)=K\cap B(o_i,r-q_i(z)),\qquad
+ F_i=K\cap B(o_i,r-H_i).
+\]
+These subtrees are nonempty, and $Q_i(z)\cap F_j\ne\varnothing$ exactly when
+$\alpha_{ij}(r)\ge z$. A ball centered in this intersection covers all of $C_j$ and a
+fraction $z$ of $P_i$, proving $\psi(r)\ge\alpha_{ij}(r)$.
+If all $2p$ directed pairs have $\alpha_{ij}(r)\ge z$, root $K$
+and choose $Q_j(z)$ with deepest nearest point to that root.
+Each neighboring \(Q_i(z)\) meets \(F_j\subseteq Q_j(z)\), so by
+the deepest-point choice both contain that point. The two neighbors
+and \(F_j\) intersect pairwise. Three pairwise intersecting subtrees of a tree have a common point.
+Indeed, choose a point in each pairwise intersection and take the common
+point of the three paths joining these witnesses. The ball centered at
+that point covers all of $C_j$ and a fraction $z$ of each neighbor,
+giving $\psi(r)\ge2z$.
+At a level $z$, call a directed pair active if $\alpha_{ij}(r)\ge z$.
+There are at most $2p$ active pairs for $z\le\psi(r)/2$, at most
+$2p-1$ for $\psi(r)/2<z\le\psi(r)$, and none for $z>\psi(r)$. Integration over $z$ gives
+\begin{equation}\label{eq:stars-overlap-sum}
+             \sum_{(i,j)}\alpha_{ij}(r)
+                       \le(2p-\tfrac12)\psi(r).
+\end{equation}
+The functions $\alpha_{ij}$ vanish below $1-\eta$, and
+\[
+ \int_0^1\alpha_{ij}(r)\,dr
+     =\frac12\mathbb E_{P_i}
+                    \bigl(s_i-(d(v_i,v_j)-2)\bigr)_+.
+\]
+Summing in both directions, using $x_+\ge x$ and
+\eqref{eq:stars-cycle}, proves
+\begin{equation}\label{eq:stars-g-lower}
+ g\ge\frac{2(p-L_H)+\sum_i\mathbb E_{P_i}s_i}
+                 {p(2p-1/2)}.
+\end{equation}
+
+\paragraph{The loss at small radii.}
+Walk from $v_i$ to $o_i$, traversing $[o_i,v_i]$ once and all other
+edges of $C_i$ twice. The first visit time $\tau_i(y)$
+satisfies
+\[
+                         \tau_i(y)\le s_i(y)+2E_i.
+\]
+Indeed, if $y$ projects to depth $z$ with off-path distance $u$,
+the time is at most $H_i-z+u+2(E_i-u)=s_i(y)+2E_i$.
+Let $c_i(r)$ be the largest probability of an interval of first
+visit times of length $2r$. The image of such an interval of walk times lies in the radius-$r$
+ball centered at the image of its midpoint. Hence $m(r)\ge\sum_i c_i(r)/p^2$, and
+\begin{equation}\label{eq:stars-b-line}
+             b\le\frac1{p^2}\sum_i
+                          \int_0^\infty(1-c_i(r))\,dr.
+\end{equation}
+Using only the initial time interval gives
+$b\le(\frac12\sum_i\mathbb E s_i+\sum_iE_i)/p^2$.
+Together with \eqref{eq:stars-off-path-length} and
+\eqref{eq:stars-g-lower}, this yields
+\begin{equation}\label{eq:stars-first-main}
+ g\ge\kappa(b-\delta),\qquad
+ \kappa=\frac{4p}{4p-1},\qquad \delta=\frac{a-p}{p^2}.
+\end{equation}
+
+We also need an estimate that uses the total-length difference
+$a-p$ with a smaller coefficient. Put $\zeta_i=d_i-2$ and
+$B_i=(\zeta_i+2E_i)_+$. Then
+$(\tau_i-B_i)_+\le(s_i-\zeta_i)_+$.
+The $p$ forward directions, each satisfying $\alpha_{i,i+1}\le\psi$,
+give
+\[
+ \sum_i\mathbb E(s_i-\zeta_i)_+\le2p^2g,\qquad
+ \sum_i B_i\le2(a-p)+2p^2g.
+\]
+For the second inequality use $s_i\ge0$ to bound
+$\sum_i(-\zeta_i)_+$ by the first expression, then use
+\eqref{eq:stars-cycle} and \eqref{eq:stars-off-path-length}.
+Apply Lemma~\ref{lem:stars-line} to each visit-time distribution
+in \eqref{eq:stars-b-line}. It follows that
+\begin{equation}\label{eq:stars-second-main}
+                         b\le\frac{33}{40}\delta+\frac{183}{40}g.
+\end{equation}
+
+\paragraph{Combining the estimates.}
+Put $\alpha=p/a$ and $\theta=1/(50p)$.
+The last two inequalities say
+\[
+ \delta\ge b-g/\kappa,\qquad
+ \delta\ge(40b-183g)/33.
+\]
+Take their convex combination with weights $1-\theta,\theta$.
+Since $F-1/a=g-b+\alpha\delta$, we obtain
+\[
+ F-\frac1a\ge
+ \left[\alpha\left(1+\frac{7\theta}{33}\right)-1\right]b
+ +\left[1-\alpha\left(\frac{1-\theta}{\kappa}
+                              +\frac{61\theta}{11}\right)\right]g.
+\]
+The hypothesis on $a$ gives
+$-1/(1000p)\le\alpha-1\le1/(999p)$ and
+$999/1000\le\alpha\le1001/1000$. The coefficient of $b$ is therefore
+at least
+\[
+ \frac1p\left(-\frac1{1000}
+                      +\frac{999}{1000}\frac7{1650}\right)
+                       >\frac3{1000p}.
+\]
+Since $\alpha(61/11-1/\kappa)<6$, the coefficient of $g$ is at least
+\[
+ \frac1p\left(\frac14-\frac1{999}-\frac6{50}\right)
+                       >\frac1{8p}.
+\]
+Both coefficients exceed $1/(500p)$, proving the lemma.
+\end{proof}
+
+\subsection{Arbitrary probability measures near a star}
+
+We now express closeness to a star by a decomposition into a central
+subtree and $p$ attached subtrees.  Let $B$ be a connected central subtree, and let
+$A_1,\ldots,A_p$ be subtrees attached to it at roots $v_1,\ldots,v_p$.
+Thus $T=B\cup\bigcup_i A_i$, $A_i\cap B=\{v_i\}$, and different
+$A_i$ have no common point outside $B$.  Roots are allowed to coincide.
+Choose a point $y_i$ of $A_i$ farthest from $v_i$, and put
+\begin{equation}\label{eq:stars-geometric-error}
+ \ell_i=d(v_i,y_i),\qquad E_i=|A_i|-\ell_i,
+ \qquad
+ \Delta=|B|+\sum_iE_i+\max_i|\ell_i-1|.
+\end{equation}
+The path $[v_i,y_i]$ will be called the main path of $A_i$.
+Every point of $A_i$ is at distance at most $E_i\le\Delta$ from this
+path.
+
+\begin{proposition}\label{prop:stars-geometric}
+For each integer $p\ge3$, there is a number $\Delta_p>0$ such that
+every decomposition above with $\Delta\le\Delta_p$ satisfies
+\eqref{eq:stars-main} for every probability measure on $T$.
+\end{proposition}
+\begin{proof}
+Write $d=1/(1000p)$. Suppose the assertion fails. There are trees
+with decompositions as above, errors $\Delta\to0$, and probability
+measures such that, with $a=|T|$,
+\begin{equation}\label{eq:stars-violation}
+                 0\le F-1/a<dG.
+\end{equation}
+The first inequality follows from \eqref{eq:stars-ordinary}, since
+$a\to p\ge3$. In particular $G>0$. We suppress the sequence index.
+Constants in $O(\cdot)$ may depend on the fixed integer $p$.
+The notation $o(G)$ denotes a quantity whose ratio to $G$ tends to zero.
+We will show that the left side of \eqref{eq:stars-violation} is at
+least $2dG-o(G)$, giving a contradiction.
+
+If $\Delta=0$, the tree is the unit-arm star. For $0\le r\le1/2$
+it is covered by one radius-$(1-r)$ ball and $p-1$ radius-$r$ balls.
+Their centers lie at depth $r$ on one arm and at depth $1-r$ on
+the other arms. Thus $m(1-r)+(p-1)m(r)\ge1$, and integration gives
+$F-1/p\ge((p-2)/p)G$, contradicting
+\eqref{eq:stars-violation}. We may therefore assume $\Delta>0$.
+
+\paragraph{Geometric and mass estimates.}
+Assign the central subtree $B$ to the first branch, and assign every
+other point to its unique branch, counting shared roots only once.
+Let $w_i$ be the resulting branch masses. Each assigned branch is
+contained in $A_i\cup B$, of diameter at most $1+3\Delta$, so it
+fits in a radius-$0.6$ ball for all sufficiently large indices.
+For distinct $i,j$, the diameter of $A_i\cup A_j\cup B$ is exactly
+\[
+ d(y_i,y_j)=\ell_i+d(v_i,v_j)+\ell_j\ge2-2\Delta.
+\]
+Indeed, rooted distances in $A_i$ are maximized by $y_i$, while
+distances within one branch or involving $B$ are at most
+$1+3\Delta<2-2\Delta$.
+
+Put $\varepsilon=4\Delta$. For $\varepsilon\le r\le1/2$, the
+following enlarged version of the star cover is valid.
+\begin{equation}\label{eq:stars-shifted}
+       m(1-r+\varepsilon)+(p-1)m(r+\varepsilon)\ge1.
+\end{equation}
+Place the first center at depth $r$ on one main path, and the other
+centers at depth $\ell_i-r$ on their main paths. The first ball
+covers its own branch and $B$. To check another branch, write $z$
+for the depth of a point's projection onto its main path and $u$
+for its distance from that path. Then $u\le\Delta$. A point beyond
+the center on that branch is within radius $r$ of it, by maximality of
+$\ell_i$. If a point before that center escapes its radius-$(r+4\Delta)$
+ball, then
+$z-u<\ell_i-2r-4\Delta\le1-2r-3\Delta$.
+Consequently $z+u<1-2r-\Delta$, and the first ball covers it.
+All displayed radii are at most one.
+
+Integration of \eqref{eq:stars-shifted}, changing endpoints by at
+most $\varepsilon$ and using $0\le m\le1$, gives
+\[
+             F-1/p\ge\frac{p-2}{p}G-O(\Delta).
+\]
+Since $|a-p|\le p\Delta$, comparison with
+\eqref{eq:stars-violation} yields $G=O(\Delta)$. Put $x=m(0.6)$
+and $h=m(1/2)$. Monotonicity gives
+\[
+ G=\int_{1/2}^1(m-h)+\int_0^{1/2}(h-m),
+ \qquad x-F\le\tfrac32G.
+\]
+For the latter inequality, the first integral is at least
+$(2/5)(x-h)$. The branch balls now show
+$1/p\le x\le1/p+O(\Delta)$, while $w_i\le x$ and
+$\sum_iw_i=1$ imply $w_i\to1/p$.
+
+We next improve the errors from $O(\Delta)$ to $O(G)$. Choose a
+cyclic order of the farthest tips $y_i$ from a traversal of their
+smallest containing subtree. Its consecutive distances $d_i$ satisfy
+$\sum_i d_i\le2a$. A radius-$r$ ball covers both corresponding
+assigned branches whenever $d_i\le2r$. Eventually
+$w_i+w_{i+1}-x\ge1/(2p)$ and $d_i/2>0.6$. If $q(r)$ of the
+cyclic pairs satisfy $d_i\le2r$, it follows that
+$m(r)-x\ge q(r)/(2p^2)$. Therefore
+\[
+ G\ge\int_{0.6}^1(m(r)-x)\,dr
+   \ge\frac1{2p^2}\sum_i(1-d_i/2)_+
+   \ge\frac{(p-a)_+}{2p^2}.
+\]
+For the other sign, $x\ge1/p$ and
+$x\le F+3G/2<1/a+(d+3/2)G$ give $(a-p)_+=O(G)$.
+Consequently
+\begin{equation}\label{eq:stars-mass-equalization}
+ |a-p|=O(G),\qquad x-1/p=O(G),\qquad
+             \sum_i|w_i-1/p|=O(G).
+\end{equation}
+
+\paragraph{Concentrating mass near the tips.}
+For $t>0$, let $D_t$ be the mass of points farther than $t$ from
+the tip of their assigned branch. If $10\Delta\le t\le1/5$, a
+radius-$(1-t/4)$ ball can cover one whole assigned branch and all
+points counted by $D_t$ in the other branches. For branch $j$,
+place its center at depth $\ell_j-(1-t/4)>0$. It covers that branch
+and $B$. In another branch, $d(y_i,y)=\ell_i-z+u>t$ implies
+$z+u<1-t+3\Delta$, so its distance from this center is at most
+$1-3t/4+5\Delta\le1-t/4$. Averaging over $j$ gives
+\[
+             m(1-t/4)\ge\frac1p+\frac{p-1}{p}D_t.
+\]
+Integrating, and using \eqref{eq:stars-mass-equalization}, proves
+\begin{equation}\label{eq:stars-D-integral}
+                   \int_{10\Delta}^{1/5}D_t\,dt=O(G).
+\end{equation}
+Indeed, after the substitution $r=1-t/4$, the required integral is
+bounded by a constant times
+$\int_{0.95}^1(m(r)-x)\,dr+x-1/p$, which is $O(G)$.
+
+Consider disjoint intervals $[t/2,t]$ obtained by successively halving
+$t$, with $\sqrt\Delta\le t\le\Delta^{1/4}$. Their number tends to
+infinity, and they lie in the range of \eqref{eq:stars-D-integral}.
+Since $D_t$ is nonincreasing, $tD_t\le2\int_{t/2}^tD_u\,du$.
+One of these scales therefore satisfies
+\begin{equation}\label{eq:stars-chosen-scale}
+              t\to0,\qquad \Delta/t\to0,\qquad tD_t=o(G).
+\end{equation}
+
+\paragraph{The endpoint intervals.}
+On each main path cut at distance $2t$ inward from $y_i$, and let
+$C_i$ be the terminal subtree beyond the cut. Its height is at most
+$2t$, and it contains every point within distance $t$ of $y_i$.
+Different such subtrees are at distance at least
+$2-2\Delta-4t\ge2-6t$. Thus Lemma~\ref{lem:stars-terminal} applies
+with $\eta=3t$ for all sufficiently large indices.
+
+Move the mass counted by $D_t$ to its assigned tip, and then replace
+each branch mass by $1/p$, preserving the normalized distribution within that branch.
+The resulting measure $\widehat\sigma$ is supported on the $C_i$,
+has equal branch masses, and differs from $\sigma$ on any measurable
+set by at most $Q=D_t+O(G)$, by
+\eqref{eq:stars-mass-equalization}. Their concentration functions
+therefore differ by at most $Q$ at every radius.
+
+Put $b=10t$. Split $F$ into its integrals on the endpoint intervals
+$[0,b]\cup[1-b,1]$ and on the middle interval $[b,1-b]$, writing
+these as $F_{\rm end}$ and $F_{\rm mid}$. Similarly set
+\[
+ G_{\rm end}=\int_{1-b}^1m-\int_0^bm,
+ \qquad G_{\rm mid}=\int_{1/2}^{1-b}m-\int_b^{1/2}m.
+\]
+Both are nonnegative and sum to $G$. The profile of
+$\widehat\sigma$ is identically $1/p$ on the middle interval.
+Lemma~\ref{lem:stars-terminal}, whose coefficient is $2d$, gives
+\begin{equation}\label{eq:stars-endpoint-error}
+ F_{\rm end}+\frac{1-2b}{p}-\frac1a
+       \ge2dG_{\rm end}-O(tQ)
+       =2dG_{\rm end}-o(G).
+\end{equation}
+Only the endpoint intervals are compared here, which is why the
+error is $O(tQ)$ rather than $O(Q)$.
+
+\paragraph{The middle interval.}
+For the original measure, integrate \eqref{eq:stars-shifted} over
+$[b,1/2]$. Relative to the unshifted integrals, the increase is at
+most $p\varepsilon[m(1-b+\varepsilon)-m(b)]$. Monotonicity gives
+\[
+ G\ge(b-\varepsilon)[m(1-b+\varepsilon)-m(b)],
+\]
+by integrating the lower deviation from $h=m(1/2)$ on $[0,b]$ and
+the upper deviation on $[1-b+\varepsilon,1]$. Hence
+\begin{equation}\label{eq:stars-middle-error}
+ F_{\rm mid}-\frac{1-2b}{p}
+ \ge\frac{p-2}{p}G_{\rm mid}
+       -\frac{2\varepsilon}{b-\varepsilon}G
+ =\frac{p-2}{p}G_{\rm mid}-o(G).
+\end{equation}
+Adding \eqref{eq:stars-endpoint-error} and
+\eqref{eq:stars-middle-error}, and using $(p-2)/p\ge2d$, yields
+$F-1/a\ge2dG-o(G)$. This contradicts
+\eqref{eq:stars-violation} and proves the proposition.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:star-stability}]
+Corollary~\ref{cor:star-arms} supplies a decomposition whose error
+in \eqref{eq:stars-geometric-error} tends to zero as \(T\) approaches
+the unit-arm star in distance and in length. Apply
+Proposition~\ref{prop:stars-geometric}.
+\end{proof}
+
+\begin{corollary}\label{cor:stars-tail-law}
+Under the hypotheses of Theorem~\ref{thm:star-stability}, there is a
+random finite cover of $T$ by radii in $[0,1]$ whose expected number of
+balls is at most $a$ and whose expected number of radii greater than $r$
+is at most
+\[
+ a(1-r)-d_pa\min(r,1-r)\qquad(0\le r\le1).
+\]
+\end{corollary}
+\begin{proof}
+This is the equivalence of \eqref{eq:dual} and \eqref{eq:tail}
+applied to \eqref{eq:stars-main}.
+\end{proof}
+
+\section{Assigning distinct integer radii}\label{app:matching}
+
+The metric covers must ultimately use distinct integer radii. We first
+bound the number of balls in each random cover by conditioning on that
+number. We then sample the covers independently and assign their radii
+to distinct integer values. The loss from conditioning retains the
+factor $\min(t,1-t)$ in \eqref{eq:tail}, which is needed to control
+thresholds near both ends of the radius interval.
+
+\begin{lemma}\label{lem:condition}
+Suppose a random cover satisfies \eqref{eq:tail} with parameters
+\(a\le A\) and \(d\). Conditioning on \(N\le B\), for \(B>A\), preserves \(\E N\le a\) and increases the permitted tail bound by at most
+\[
+                  \frac{2A}{B-A}\,a\min(t,1-t).
+\]
+\end{lemma}
+\begin{proof}
+Write
+\[
+ f=a(1-t)-da\min(t,1-t),\qquad
+ v=\Pr(N>B),\qquad h=\frac{v}{1-v}.
+\]
+Markov's inequality gives \(h\le A/(B-A)\). Removing the outcomes
+with \(N>B\) bounds the conditional expected count by
+\(a-h(B-a)\). The conditional expected tail is at most \((1+h)f\).
+
+If the conditional tail exceeds \(f\), the count bound implies
+\(h(B-a)<a-f\le2at\). Its excess over \(f\) is at most \(hf\).
+Using \(f\le a(1-t)\), we bound this excess by both
+\[
+ \frac{a(1-t)A}{B-A}
+ \quad\hbox{and}\quad
+ \frac{2at A}{B-A}.
+\]
+The second bound uses \(h<2at/(B-a)\) and \(a\le A\).
+Together these bounds prove the asserted estimate. The conditional
+expected count is at most \(a\), as required.
+\end{proof}
+
+\begin{lemma}\label{lem:matching}
+Let each of a collection of independent random groups request at most
+\(B\) radii in \([0,M]\), where \(B,M\) are positive integers.
+A request is satisfied by an assigned integer radius at least as large
+as the requested value. Write \(N\) for their total number and \(H(j)\) for the number strictly above \(j\). Suppose \(\E N\le M\) and
+\[
+ \E H(j)\le M-j-\gamma\min(j,M-j)\qquad(0\le j\le M)
+\]
+for a fixed \(0<\gamma\le1\) and every integer \(j\). Choose a positive integer \(K\) satisfying
+\[
+                2\sum_{u\ge K}e^{-\gamma^2 u/(4B)}<1/16 .
+\]
+In some outcome the requests fit into distinct integer radii from \(1\) to \(M+4B+2K\), each at least as large as its request.
+\end{lemma}
+\begin{proof}
+Put \(s=M-\E N\). We first find an event of probability at least
+\(1/16\) on which the total number of requests is controlled. We then
+show that the probability of any relevant threshold violation is less
+than \(1/16\).
+
+\paragraph{The total number of requests.}
+Let \(X=N-\E N\) and \(\tau^2=\E X^2\). We claim
+\[
+                    \Pr(N\le M-s+4B)\ge1/16.
+\]
+If \(\tau\le B\), this follows from Chebyshev's inequality.
+Otherwise, expand the fourth moment of the sum of the independent
+centered group counts. Each summand has absolute value at most \(B\),
+so
+\[
+           \E X^4\le3\tau^4+B^2\tau^2\le4\tau^4.
+\]
+Hölder's inequality gives
+\(\tau^3\le\E|X|\,(\E X^4)^{1/2}\), hence
+\(\E|X|\ge\tau/2\). Since \(X\) has mean zero,
+\(\E(-X)_+=\E|X|/2\). Cauchy--Schwarz now yields
+\(\Pr(X<0)\ge1/16\), proving the claim.
+
+\paragraph{The threshold counts.}
+For \(j\ge M/2\), put \(u=M-j\). The mean of \(H(j)\) is at most
+\((1-\gamma)u\), and therefore
+\[
+       \Pr(H(j)>u)\le e^{-\gamma^2u/(4B)}\qquad(u>0).
+\]
+For \(j\le M/2\), put \(D(j)=N-H(j)\), the number of requests at
+most \(j\). Its mean is at least \(j-s+\gamma j\). When \(j>s\),
+\[
+       \Pr(D(j)<j-s)\le e^{-\gamma^2j/(4B)}.
+\]
+For \(j\le s\), the inequality \(D(j)\ge j-s\) holds automatically.
+
+We use the following concentration bounds in both estimates. For a sum of
+independent variables in \([0,B]\) with mean \(\mu>0\), the upper-tail
+bound at \(z\ge\mu\) and the lower-tail bound at \(0\le z\le\mu\)
+are, respectively,
+\[
+ \exp\left[-\frac{(z-\mu)^2}{2Bz}\right],
+ \qquad
+ \exp\left[-\frac{(\mu-z)^2}{2B\mu}\right].
+\]
+They follow by bounding the exponential function on \([0,B]\) by
+its chord and optimizing the exponential Markov inequality. If the mean
+is zero, the sum is zero almost surely. For the lower-tail application,
+take \(z=j-s\). The expression \((\mu-z)^2/\mu\) increases with
+\(\mu\ge z\), while \(z+\gamma j\le2j\). These observations give
+the stated lower-tail exponent.
+
+\paragraph{The integer assignment.}
+The hypothesis on \(K\) and a union bound give an outcome satisfying
+the total-count bound and every threshold bound in the ranges
+\(K\le j\le M/2\) and \(M/2\le j\le M-K\). In the lower half,
+subtract \(D(j)\ge j-s\) from \(N\le M-s+4B\). In the upper
+half, use \(H(j)\le M-j\).
+
+For \(j<K\), the total-count bound suffices. If \(M\ge2K\) and
+\(j>M-K\), use \(H(M-K)\le K\). If \(M<2K\), the total-count
+bound alone suffices, since at least \(N\) available integer radii
+are at least \(M\). In every case,
+\(N\le M+4B+2K\), and the number of requests strictly above each
+integer threshold is at most the number of available integer radii
+above that threshold. Round each request up and assign the requests
+from largest to smallest. These inequalities ensure a distinct
+available radius for each request.
+\end{proof}
+
+\section{Two covering facts for rooted limbs}\label{app:limbs}
+
+Let \(U_1,\ldots,U_m\) be unit-edge trees meeting only at their common
+root, which we call the hub. Let \(L,R\) be nonnegative integers with
+\(R\le L\le2R\) and suppose each limb has at most \(L\) edges.
+Choose a limb of minimum height and denote its height by \(H\).
+
+If $H\le R$, center a radius-$R$ main ball at the hub. If $H>R$,
+choose a deepest vertex of the selected limb and place the center
+at depth $H-R$ on its root path. This ball covers the selected
+limb. Indeed, for a vertex whose projection onto that path lies
+before the center, its distance to the center is its distance
+to the deepest vertex minus $R$. This is at most $L-R\le R$.
+A vertex whose projection lies at or beyond the center is covered
+by the maximality of $H$.
+
+In every other limb, the main ball covers all vertices at distance
+at most $t$ from the hub, where
+\[
+ t=
+ \begin{cases}
+ 2R-H,&H>R,\\
+ R,&H\le R.
+ \end{cases}
+\]
+Put $F=L-R$. We claim that the hull of the remaining vertices in
+each such limb has at most
+\begin{equation}
+                              2F-1
+\label{eq:li1}
+\end{equation}
+edges. When $F=0$, the main ball already covers every limb,
+so this assertion is unnecessary.
+
+Fix a deepest root path $P$ in another limb $U_j$, of length
+$H_j\ge H$. If a vertex projects to depth $z$ on $P$ and has
+distance $b$ from $P$, then
+\[
+                     b\le |E(U_j)|-H_j\le L-H_j.
+\]
+If that vertex is not covered by the main ball, integrality gives
+$z+b\ge t+1$.
+
+When $H>R$, this implies
+\[
+ z\ge t+1-(L-H_j)
+      =2R-H+1-L+H_j\ge2R-L+1.
+\]
+When $H\le R$, a nonempty set of uncovered vertices requires
+$H_j\ge R+1$, and hence
+\[
+                    z\ge R+1-L+H_j\ge2R-L+2.
+\]
+Thus every uncovered vertex projects beyond an initial segment
+of $P$ of length at least $2R-L+1$. The hull of these vertices
+does not use that segment. Since $U_j$ has at most $L$ edges,
+the hull has at most
+\[
+                    L-(2R-L+1)=2(L-R)-1
+\]
+edges, proving \eqref{eq:li1}. In particular, an auxiliary ball
+of radius $F$ covers it. If $R\ge L$, the ball centered at the
+hub covers all limbs and no auxiliary ball is needed.
+
+The same argument also gives a bound in terms of the individual
+edge count $L_j=|E(U_j)|$. When $H>R$, the hull has at most
+\[
+ 2L_j-H_j-(2R-H)-1
+       =2(L_j-R)-1-(H_j-H)
+\]
+edges. When $H\le R$, a nonempty set of uncovered vertices has
+$H_j\ge R+1$, and its hull has at most $2(L_j-R)-2$ edges.
+If the calculated lower bound on the initial segment length is
+negative, the asserted upper bound is at least $L_j$ and holds
+automatically. Otherwise deleting that initial segment proves it.
+An auxiliary radius $(L_j-R)_+$ therefore suffices in all cases.
+When $L_j\le R$, the minimum-height choice forces $H\le R$,
+and the main ball already covers all of $U_j$.
+
+\subsection{Using radius zero to lower one auxiliary radius}
+
+In both applications, $F\ge2$. Under the minimum-height
+construction above, a ball of radius $F-1$ and the radius-zero
+ball together cover the uncovered vertices of one limb.
+
+Their hull has at most $2F-1$ edges. If its diameter is at most
+$2F-2$, the radius-$(F-1)$ ball suffices. Otherwise its diameter
+equals $2F-1$, so the hull is a path with $2F$ vertices.
+The first ball covers $2F-1$ consecutive vertices, and the
+radius-zero ball covers the last vertex.
+
+\begin{thebibliography}{9}
+
+\bibitem{Bastide}
+P.~Bastide, M.~Bonamy, A.~Bonato, P.~Charbit, S.~Kamali, T.~Pierron
+and M.~Rabie,
+Improved pyrotechnics: Closer to the burning number conjecture,
+\emph{Electronic Journal of Combinatorics} \textbf{30} (2023), no.~4,
+\href{https://doi.org/10.37236/11113}{Paper~P4.2}.
+
+\bibitem{BJR}
+A.~Bonato, J.~Janssen and E.~Roshanbin,
+How to burn a graph,
+\emph{Internet Mathematics} \textbf{12} (2016),
+\href{https://doi.org/10.1080/15427951.2015.1103339}{85--100}.
+
+\bibitem{NT}
+S.~Norin and J.~Turcotte,
+The burning number conjecture holds asymptotically,
+\emph{Journal of Combinatorial Theory, Series~B} \textbf{168} (2024),
+\href{https://doi.org/10.1016/j.jctb.2024.05.003}{208--235}.
+
+\bibitem{TT}
+T.~S.~Tan and W.~C.~Teh,
+Burnability of double spiders and path forests,
+\emph{Applied Mathematics and Computation} \textbf{438} (2023),
+\href{https://doi.org/10.1016/j.amc.2022.127574}{Article~127574}.
+
+\bibitem{WL}
+Q.~Wu and Y.~Lu,
+Exact random covers of metric trees: balanced rounding, duality,
+and sharp thresholds,
+\href{https://arxiv.org/abs/2608.18967v1}{arXiv:2608.18967v1} (2026).
+
+\end{thebibliography}
+\end{document}
